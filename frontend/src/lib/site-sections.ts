@@ -7,6 +7,7 @@ export const SITE_SECTIONS = [
   { path: "/maps", label: "マップ別", description: "マップごとのキャラ別勝率ランキング" },
   { path: "/companion", label: "BAN・ピック", description: "ガチバトルのBAN・ピック候補を対戦データで提案" },
   { path: "/about", label: "運営・集計方法", description: "データの出典、集計方法、更新頻度、免責事項" },
+  { path: "/privacy", label: "プライバシーポリシー", description: "広告配信・Cookie・プレイヤーデータ・お問い合わせ情報の取り扱い" },
   { path: "/contact", label: "お問い合わせ・要望", description: "機能要望・不具合報告・データ修正依頼などの送信フォーム" },
 ] as const
 

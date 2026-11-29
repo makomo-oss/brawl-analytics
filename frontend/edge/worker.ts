@@ -9,6 +9,7 @@ import { dataResponse } from "./public-data"
 import { isDraftCategories } from "@/lib/draft-categories"
 import { llmsFullTxt, llmsTxt } from "@/lib/llms-txt"
 import { ABOUT_REVISED } from "@/lib/about"
+import { PRIVACY_REVISED } from "@/lib/privacy"
 import { normalizeDate } from "@/lib/dates"
 import { applyBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { handleContactRequest, type ContactEnv } from "./contact-api"
@@ -200,7 +201,7 @@ async function liveCondition(env: Parameters<PagesFunction<Env>>[0]["env"], orig
 }
 
 function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], maps: [] }) {
-  const paths = ["/", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/about", "/contact"]
+  const paths = ["/", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/about", "/privacy", "/contact"]
   const entries = brawlerEntries(index).filter(entry => Object.values(index.overview).some(data => data.characters[entry.name]?.sample_sufficient))
   const dates = Object.values(index.overview).flatMap(data => {
     const raw = data.updated_at
@@ -210,7 +211,7 @@ function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], m
   }).sort().reverse()
   const conditionUrls = [...conditions.modes, ...conditions.maps].map(entry => `<url><loc>${SITE_URL}${escapeHtml(entry.path)}</loc>${entry.updatedAt ? `<lastmod>${escapeHtml(entry.updatedAt)}</lastmod>` : ""}</url>`).join("")
   const cohortDate = (type: "global" | "gachi") => normalizeDate(index.overview[type].updated_at)
-  const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/about": ABOUT_REVISED }
+  const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/about": ABOUT_REVISED, "/privacy": PRIVACY_REVISED }
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${SITE_URL}${path}</loc>${lastmod[path] ? `<lastmod>${lastmod[path]}</lastmod>` : ""}</url>`).join("")}${conditionUrls}${entries.map(entry => `<url><loc>${SITE_URL}/brawlers/${escapeHtml(entry.slug)}</loc>${dates[0] ? `<lastmod>${dates[0]}</lastmod>` : ""}</url>`).join("")}</urlset>`
 }
 
@@ -221,7 +222,7 @@ const worker = {
     if (url.pathname.startsWith("/data/")) return dataResponse(request, source => worker.fetch(source, env, ctx))
     const isCondition = /^\/(?:modes|maps)(?:\/|$)/.test(url.pathname)
     const isOverview = url.pathname === "/" || /^\/tier\/?$/.test(url.pathname)
-    const isTool = /^\/(?:player|about|contact)\/?$/.test(url.pathname)
+    const isTool = /^\/(?:player|about|privacy|contact)\/?$/.test(url.pathname)
     const isCompanion = /^\/companion\/?$/.test(url.pathname)
     const isDynamic = isTool || isCompanion || isOverview || isCondition || url.pathname === "/brawlers" || url.pathname.startsWith("/brawlers/") || !!TEXT_TYPES[url.pathname]
     if (!isDynamic) return env.ASSETS.fetch(request)
@@ -237,9 +238,11 @@ const worker = {
         : renderPage(
             path === "/about"
               ? { kind: "about", path: "/about" }
-              : path === "/contact"
-                ? { kind: "contact", path: "/contact" }
-                : { kind: "player", path: "/player" },
+              : path === "/privacy"
+                ? { kind: "privacy", path: "/privacy" }
+                : path === "/contact"
+                  ? { kind: "contact", path: "/contact" }
+                  : { kind: "player", path: "/player" },
           )
       return new Response(request.method === "HEAD" ? null : body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
     }

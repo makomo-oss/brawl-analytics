@@ -37,7 +37,7 @@ export default function AboutView() {
       <p className={text}>集計は1日2回（日本時間の4時ごろと16時ごろ）更新され、各ページには5分以内に反映されます。各ページには集計日時を表示しています。</p>
     </Section>
     <Section id="privacy" title="プレイヤーデータの扱い">
-      <p className={text}>保存した対戦記録は60日を過ぎると削除します。自動同期はプレイヤーページでONにした場合だけ動作します。公開している統計やデータファイルにはプレイヤータグなどの個人を特定する情報を含めていません。</p>
+      <p className={text}>保存した対戦記録は60日を過ぎると削除します。自動同期はプレイヤーページでONにした場合だけ動作します。公開している統計やデータファイルにはプレイヤータグなどの個人を特定する情報を含めていません。広告配信（Google AdSense）やCookie、お問い合わせ情報の取り扱いを含む詳細は<Link href="/privacy" className="text-primary hover:underline">プライバシーポリシー</Link>をご確認ください。</p>
     </Section>
     <Section id="data" title="機械可読データ">
       <p className={text}>AIアシスタントや外部ツール向けに、集計データの一覧とJSONを公開しています。</p>

@@ -607,8 +607,8 @@ export default function ContactView() {
             </button>
             <p className="text-xs leading-relaxed text-muted-foreground">
               送信内容は運営確認・改善のみに利用し、外部に公開しません。
-              <Link href="/about#privacy" className="text-primary hover:underline ml-1">
-                データの扱い
+              <Link href="/privacy" className="text-primary hover:underline ml-1">
+                プライバシーポリシー
               </Link>
             </p>
           </div>

@@ -98,3 +98,60 @@ def test_my_ip_requires_cron_secret(monkeypatch):
     ok = client.get("/my-ip", headers={"cron-secret": "test-cron-secret"})
     assert ok.status_code == 200
     assert ok.json() == {"render_ip": "1.2.3.4"}
+
+
+def test_auto_sync_runs_synchronously_and_requires_secret(monkeypatch):
+    from app.services import player_auto_sync
+
+    seen = {}
+
+    async def fake_auto_sync(timeout_seconds: float = 120.0):
+        seen["timeout_seconds"] = timeout_seconds
+        return {"status": "completed", "players": 2, "saved": 3, "completed": 2}
+
+    monkeypatch.setattr("app.routers.cron.AUTO_SYNC_SECRET", "test-auto-sync-secret")
+    monkeypatch.setattr(player_auto_sync, "run_auto_sync_task", fake_auto_sync)
+
+    assert client.post("/api/cron/auto-sync").status_code == 401
+    assert client.post("/api/cron/auto-sync", headers={"auto-sync-secret": "wrong"}).status_code == 401
+
+    ok = client.post("/api/cron/auto-sync", headers={"auto-sync-secret": "test-auto-sync-secret"})
+    assert ok.status_code == 200
+    assert ok.json() == {"status": "completed", "players": 2, "saved": 3, "completed": 2}
+    assert seen["timeout_seconds"] == 75.0
+
+
+def test_run_batch_sync_mode_returns_final_status(monkeypatch):
+    from app.routers import cron
+
+    async def ok_crawler(report_stage, aggregate=True):
+        assert aggregate is False
+        report_stage("done")
+        return {"battle_records_fetched": 10}
+
+    monkeypatch.setattr("app.routers.cron.CRON_SECRET", "test-cron-secret")
+    monkeypatch.setattr(cron, "run_crawler_task", ok_crawler)
+
+    assert client.post("/api/cron/run-batch?sync=true").status_code == 401
+    ok = client.post("/api/cron/run-batch?sync=true", headers={"cron-secret": "test-cron-secret"})
+    assert ok.status_code == 200
+    assert ok.json() == {
+        "status": "completed",
+        "stage": "done",
+        "result": {"battle_records_fetched": 10},
+    }
+
+    async def failing_crawler(report_stage, aggregate=True):
+        report_stage("saving_matches")
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cron, "run_crawler_task", failing_crawler)
+    failed = client.post("/api/cron/run-batch?sync=true", headers={"cron-secret": "test-cron-secret"})
+    assert failed.status_code == 200
+    assert failed.json() == {
+        "status": "failed",
+        "stage": "saving_matches",
+        "error_type": "RuntimeError",
+        "error_code": "",
+        "error_column": None,
+    }

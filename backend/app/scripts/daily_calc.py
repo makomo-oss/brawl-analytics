@@ -59,7 +59,7 @@ async def auto_sync_missing_player_ranks(missing_tags: list[str], supabase: Clie
             try:
                 p_info = await get_player(tag)
                 if not p_info: return None
-                return profile_record(tag, p_info)
+                return profile_record(tag, p_info, include_brawlers=False)
             except Exception:
                 return None
 

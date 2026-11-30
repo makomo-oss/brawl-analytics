@@ -49,15 +49,25 @@ def verify_auto_sync_secret(auto_sync_secret: str | None = Header(None)):
 
 
 @router.post("/api/cron/auto-sync")
-async def trigger_auto_sync(background_tasks: BackgroundTasks, secret: None = Depends(verify_auto_sync_secret)):
+async def trigger_auto_sync(secret: None = Depends(verify_auto_sync_secret)):
+    """
+    プレイヤー自動同期エンドポイント。
+    Cloud Run のリクエストベース課金でレスポンス後の CPU スロットリングを避けるため、
+    pg_net タイムアウト(90秒)内に収まるようリクエスト内で完結させる。
+    """
     from app.services.player_auto_sync import run_auto_sync_task
-    background_tasks.add_task(run_auto_sync_task)
-    return {"status": "accepted"}
+    return await run_auto_sync_task(timeout_seconds=75.0)
 
 @router.post("/api/cron/run-batch")
-async def trigger_batch(background_tasks: BackgroundTasks, secret: str = Depends(verify_cron_secret)):
+async def trigger_batch(
+    background_tasks: BackgroundTasks,
+    sync: bool = False,
+    secret: str = Depends(verify_cron_secret),
+):
     """
-    バッチ起動トリガー。認証成功時、クローラータスクをバックグラウンドに回し即座にレスポンスを返す。
+    バッチ起動トリガー。
+    sync=True の場合はリクエスト内でクローラー完了まで待機して結果を返す
+    （Cloud Run のリクエストベース課金および複数インスタンス構成対応）。
     """
     run_id = uuid4().hex
     _batch_runs[run_id] = {"status": "accepted", "stage": "queued"}
@@ -65,6 +75,9 @@ async def trigger_batch(background_tasks: BackgroundTasks, secret: str = Depends
     if len(_batch_runs) > 20:
         for old_id in list(_batch_runs)[:-20]:
             _batch_runs.pop(old_id, None)
+    if sync:
+        await _run_batch_with_status(run_id)
+        return _batch_runs.pop(run_id, {"status": "failed", "stage": "unknown"})
     background_tasks.add_task(_run_batch_with_status, run_id)
     return {"status": "accepted", "run_id": run_id}
 

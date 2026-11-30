@@ -120,6 +120,57 @@ def test_dashboard_displays_existing_player_when_battlelog_returns_404(monkeypat
     save.assert_not_called()
 
 
+def test_dashboard_404_battlelog_enriches_empty_saved_brawlers(monkeypatch):
+    saved = {"source": "saved", "brawlers": [], "recent_battles": [row()]}
+    live_brawlers = [{"id": 16000000, "name": "SHELLY", "power": 11}]
+    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={
+        "tag": "#ABC", "name": "Player", "brawlers": live_brawlers,
+    }))
+    monkeypatch.setattr(player, "get_player_battlelog", AsyncMock(side_effect=brawl_api.BrawlBattlelogNotFound()))
+    monkeypatch.setattr(player, "_saved_dashboard", lambda tag: saved)
+    result = asyncio.run(player.get_dashboard("ABC"))
+    assert result["source"] == "saved"
+    assert result["brawlers"] == live_brawlers
+
+
+def test_background_crawler_and_auto_heal_omit_brawlers(monkeypatch):
+    from unittest.mock import Mock
+    from app.tasks import crawler_task
+    from app.scripts import daily_calc
+
+    db = Mock()
+    db.table.return_value.select.return_value.order.return_value.limit.return_value.execute.return_value.data = []
+    monkeypatch.setattr(crawler_task, "get_db", lambda: db)
+    monkeypatch.setattr(crawler_task, "select_anchor_tags", lambda database: {"ABC"})
+    monkeypatch.setattr(crawler_task, "select_elite_refresh_tags", lambda database, excluded: [])
+    monkeypatch.setattr(crawler_task, "get_player", AsyncMock(return_value={
+        "tag": "#ABC", "name": "Test", "rankedRank": 16, "club": {},
+        "brawlers": [{"id": 16000000, "name": "SHELLY", "power": 11}],
+    }))
+    monkeypatch.setattr(crawler_task, "get_player_battlelog", AsyncMock(return_value={"items": [{
+        "battleTime": "20260918T120000.000Z",
+        "event": {"mode": "brawlBall", "map": "Test Map"},
+        "battle": {"type": "soloRanked", "result": "victory", "teams": [
+            [{"tag": "#ABC", "brawler": {"name": "COLT"}}],
+            [{"tag": "#DEF", "brawler": {"name": "BULL"}}],
+        ]},
+    }]}))
+    asyncio.run(crawler_task.run_crawler_task(aggregate=False))
+    player_upserts = [c.args[0] for c in db.table.return_value.upsert.call_args_list
+                      if c.args[0] and "player_tag" in c.args[0][0] and "unlocked_characters" in c.args[0][0]]
+    assert len(player_upserts) == 1
+    assert "brawlers" not in player_upserts[0][0]["unlocked_characters"]
+
+    heal_db = Mock()
+    monkeypatch.setattr(daily_calc, "get_player", AsyncMock(return_value={
+        "tag": "#ABC", "name": "Test", "rankedRank": 16,
+        "brawlers": [{"id": 16000000, "name": "SHELLY", "power": 11}],
+    }))
+    asyncio.run(daily_calc.auto_sync_missing_player_ranks(["ABC"], heal_db))
+    healed_rows = heal_db.table.return_value.upsert.call_args.args[0]
+    assert "brawlers" not in healed_rows[0]["unlocked_characters"]
+
+
 @pytest.mark.parametrize("has_profile", [True, False])
 def test_rate_limited_dashboard_loads_saved_data(monkeypatch, has_profile):
     from unittest.mock import MagicMock

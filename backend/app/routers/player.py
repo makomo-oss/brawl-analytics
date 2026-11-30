@@ -297,6 +297,8 @@ async def get_dashboard(player_tag: str):
                 logger.exception("Could not load saved dashboard")
                 saved = None
             if saved and saved["recent_battles"]:
+                if not saved.get("brawlers") and player_info.get("brawlers"):
+                    return {**saved, "brawlers": player_info["brawlers"]}
                 return saved
             battlelog = {"items": []}
         elif isinstance(battlelog, BaseException):

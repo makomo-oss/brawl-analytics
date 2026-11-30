@@ -165,7 +165,7 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
                 # 1. プレイヤー情報の取得
                 player_info = await get_player(clean_tag)
                 
-                player_data = profile_record(clean_tag, player_info)
+                player_data = profile_record(clean_tag, player_info, include_brawlers=False)
 
                 club_tag = (player_info.get("club") or {}).get("tag")
                 

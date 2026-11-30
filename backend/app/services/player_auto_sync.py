@@ -114,7 +114,7 @@ def _save_error(db, job: dict):
             "interval_minutes": minutes, "next_sync_at": (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()}}).execute()
 
 
-async def run_auto_sync_task() -> dict:
+async def run_auto_sync_task(timeout_seconds: float = 120.0) -> dict:
     if _run_lock.locked():
         return {"status": "busy"}
     async with _run_lock:
@@ -141,7 +141,7 @@ async def run_auto_sync_task() -> dict:
                     return None
 
         try:
-            async with asyncio.timeout(120):
+            async with asyncio.timeout(timeout_seconds):
                 results = await asyncio.gather(*(collect(job) for job in jobs))
         except TimeoutError:
             # Expiring DB leases recover unfinished jobs without disabling their subscriptions.

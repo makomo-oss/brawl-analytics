@@ -516,8 +516,45 @@ def test_gachi_all_stratifies_rank_brackets_before_combining(monkeypatch):
 
 
 def test_profile_sync_keeps_rank_and_inventory():
-    record = profile_record('ABC', {'tag':'#ABC','name':'Real','rankedRank':13,'highestAllTimeRankedRank':16,'brawlers':[{'name':'COLT','power':11}]})
+    record = profile_record('ABC', {
+        'tag': '#ABC', 'name': 'Real', 'rankedRank': 13, 'highestAllTimeRankedRank': 16,
+        'brawlers': [
+            {
+                'id': 16000000, 'name': 'SHELLY', 'power': 11, 'rank': 5,
+                'trophies': 1000, 'highestTrophies': 1050,
+                'skin': {'id': 29001661, 'name': 'CYBER SHELLY'},
+                'buffies': {'gadget': True},
+                'maxWinStreak': 11, 'prestigeLevel': 1, 'currentWinStreak': 3,
+                'gadgets': [{'id': 23000255, 'name': 'FAST FORWARD', 'extra': 1}],
+                'starPowers': [{'id': 23000076, 'name': 'SHELL SHOCK'}],
+                'gears': [{'id': 62000002, 'name': 'DAMAGE', 'level': 3}],
+                'hyperCharges': [{'id': 23000613, 'name': 'DOUBLE BARREL'}],
+            },
+            'malformed',
+        ],
+    })
     assert record['unlocked_characters']['ranked_rank'] == 13
-    assert record['unlocked_characters']['brawlers'][0]['power'] == 11
+    assert record['unlocked_characters']['profile_status'] == 'verified'
+    assert 'brawlers_cached_at' in record['unlocked_characters']
+    assert record['unlocked_characters']['brawlers'] == [{
+        'id': 16000000, 'name': 'SHELLY', 'power': 11, 'rank': 5,
+        'trophies': 1000, 'highestTrophies': 1050,
+        'gadgets': [{'id': 23000255, 'name': 'FAST FORWARD'}],
+        'starPowers': [{'id': 23000076, 'name': 'SHELL SHOCK'}],
+        'gears': [{'id': 62000002, 'name': 'DAMAGE'}],
+        'hyperCharges': [{'id': 23000613, 'name': 'DOUBLE BARREL'}],
+    }]
+
+    stripped = profile_record('ABC', {
+        'tag': '#ABC', 'name': 'Real', 'rankedRank': 14, 'rankedRankName': 'MYTHIC II',
+        'brawlers': [{'id': 16000000, 'name': 'SHELLY', 'power': 11}],
+    }, include_brawlers=False)
+    assert stripped['unlocked_characters']['ranked_rank'] == 14
+    assert stripped['unlocked_characters']['ranked_name'] == 'MYTHIC II'
+    assert stripped['unlocked_characters']['profile_status'] == 'verified'
+    assert 'brawlers' not in stripped['unlocked_characters']
+    assert 'brawlers_cached_at' not in stripped['unlocked_characters']
+
+    assert profile_record('ABC', {'tag': '#ABC', 'name': 'Empty', 'brawlers': None})['unlocked_characters']['brawlers'] == []
     with pytest.raises(ValueError):
         profile_record('ABC', {'tag':'#DEF','name':'Wrong'})

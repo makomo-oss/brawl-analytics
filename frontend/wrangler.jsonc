@@ -5,6 +5,6 @@
   "compatibility_date": "2026-10-04",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "NEXT_PUBLIC_API_URL": "https://brawl-analytics-s000.onrender.com"
+    "NEXT_PUBLIC_API_URL": "https://brawl-analytics-700811883907.asia-northeast1.run.app"
   }
 }

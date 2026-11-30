@@ -65,37 +65,24 @@ jobs:
           RENDER_URL: ${{ secrets.RENDER_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          RESPONSE=$(curl --fail-with-body -sS --max-time 30 -X POST "$RENDER_URL/api/cron/run-batch" -H "cron-secret: $CRON_SECRET")
-          RUN_ID=$(printf '%s' "$RESPONSE" | jq -er '.run_id')
-          echo "Batch accepted: $RUN_ID"
-          for i in {1..180}; do
-            STATUS_FILE="$RUNNER_TEMP/batch-status.json"
-            if ! HTTP_CODE=$(curl -sS --max-time 30 -o "$STATUS_FILE" -w '%{http_code}' -H "cron-secret: $CRON_SECRET" "$RENDER_URL/api/cron/batch-status/$RUN_ID"); then
-              echo "Batch status request timed out; retrying."
-              sleep 10
-              continue
-            fi
-            if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "404" ]; then
-              echo "Batch status unavailable (HTTP $HTTP_CODE)."
-              exit 1
-            fi
-            if [ "$HTTP_CODE" != "200" ]; then
-              echo "Batch status returned HTTP $HTTP_CODE; retrying."
-              sleep 10
-              continue
-            fi
-            STATUS=$(jq -r '.status' "$STATUS_FILE")
-            if [ "$STATUS" = "completed" ]; then
-              jq '{status, stage, result}' "$STATUS_FILE"
-              exit 0
-            fi
-            if [ "$STATUS" = "failed" ]; then
-              jq '{status, stage, error_type, error_code, error_column}' "$STATUS_FILE"
-              exit 1
-            fi
-            sleep 10
-          done
-          echo "Batch did not complete within 30 minutes."
+          STATUS_FILE="$RUNNER_TEMP/batch-status.json"
+          HTTP_CODE=$(curl -sS --max-time 1800 -o "$STATUS_FILE" -w '%{http_code}' -X POST "$RENDER_URL/api/cron/run-batch?sync=true" -H "cron-secret: $CRON_SECRET")
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Batch request failed (HTTP $HTTP_CODE)."
+            cat "$STATUS_FILE" || true
+            exit 1
+          fi
+          STATUS=$(jq -r '.status' "$STATUS_FILE")
+          if [ "$STATUS" = "completed" ]; then
+            jq '{status, stage, result}' "$STATUS_FILE"
+            exit 0
+          fi
+          if [ "$STATUS" = "failed" ]; then
+            jq '{status, stage, error_type, error_code, error_column}' "$STATUS_FILE"
+            exit 1
+          fi
+          echo "Unexpected batch status: $STATUS"
+          cat "$STATUS_FILE"
           exit 1
 
       - name: Checkout repository

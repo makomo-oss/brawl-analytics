@@ -75,7 +75,7 @@ const common = {
   bundle: true, minify: true, format: "esm", platform: "browser", jsx: "automatic",
   tsconfig: resolve(root, "tsconfig.json"),
   alias: Object.fromEntries(["link", "image", "navigation"].map(name => [`next/${name}`, resolve(root, `edge/${name}.tsx`)])),
-  define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_API_URL": JSON.stringify(process.env.NEXT_PUBLIC_API_URL || "https://brawl-analytics-s000.onrender.com") },
+  define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_API_URL": JSON.stringify(process.env.NEXT_PUBLIC_API_URL || "https://brawl-analytics-700811883907.asia-northeast1.run.app") },
 }
 const client = await build({ ...common, entryPoints: ["edge/client.tsx"], write: false })
 const output = client.outputFiles[0].contents

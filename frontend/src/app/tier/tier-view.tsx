@@ -1,6 +1,6 @@
 "use client"
 
-import { normalizeDate } from "@/lib/condition-pages"
+import { MODE_SLUGS, normalizeDate } from "@/lib/condition-pages"
 import { useBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { useState, useEffect, useRef } from "react"
 import { Card } from "@/components/ui/card"
@@ -658,6 +658,24 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
       {selectedType === "global" && initialGachiSummary && (
         <RankingTable id="tier-gachi-top" title="ガチバトル（エリート以上）Tier 上位5キャラ" rows={initialGachiSummary.top.slice(0, 5)} />
       )}
+      <section aria-labelledby="tier-modes-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="tier-modes-title" className="font-bold text-lg">モード別・マップ別の最強キャラランキング</h2>
+          <div className="flex items-center gap-3 text-xs font-bold">
+            <DocumentLink href="/maps" className="text-cyan-300 hover:underline">マップ一覧を見る</DocumentLink>
+            <DocumentLink href="/companion" className="text-emerald-300 hover:underline">BAN・ピックツール</DocumentLink>
+          </div>
+        </div>
+        <nav aria-label="モード別最強キャラランキング" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {Object.entries(MODE_SLUGS).map(([modeId, slug]) => (
+            <DocumentLink key={modeId} href={`/modes/${slug}`} className="flex items-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/40 px-3 py-2.5 text-xs sm:text-sm font-bold text-zinc-200 hover:border-primary/50 hover:text-primary transition-colors">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={getModeIconUrl(modeId)} alt="" width={18} height={18} className="w-4 h-4 sm:w-[18px] sm:h-[18px] object-contain shrink-0" />
+              <span className="truncate">{translateMode(modeId)}</span>
+            </DocumentLink>
+          ))}
+        </nav>
+      </section>
       <FaqSection id="faq-tier" items={initialFaq} />
 
       {/* キャラクター詳細モーダル (Sheet) */}

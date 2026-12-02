@@ -87,6 +87,8 @@ try {
       assert(live.includes('dateTime="2026-10-16T00:00:00.000Z"'))
       assert(live.includes("ガチバトル（エリート以上）Tier 上位5キャラ"))
       assert(live.includes("現環境のガチバトル（エリート以上）で最強のキャラは？"))
+      assert(live.includes('href="/modes/solo-showdown"'))
+      assert(live.includes('href="/modes/brawl-ball"'))
     }
     assert.equal((await request(path)).headers.get("X-Brawler-Rendering"), "live")
   }

@@ -26,12 +26,12 @@ export function tierCopy(data: TierListData | null | undefined, now: number, gac
   const date = jstDate(data?.updated_at)
   const fresh = date && isFresh(date.iso, now)
   const summary = tierSummary(data, "global")
-  const title = fresh ? `ブロスタ現環境最強キャラランキング・ティア表【${date.short}更新】` : searchCopy.tier.title
+  const title = fresh ? `ブロスタ最強キャラランキング・ティア表【${date.short}最新】` : searchCopy.tier.title
   if (!summary) return { title, description: searchCopy.tier.description }
   const [first, second, third] = summary.top
   const gachiTop = tierSummary(gachiData, "gachi")?.top[0]
   const gachiText = gachiTop ? `ガチバトル1位は${gachiTop.name}。` : ""
-  return { title, description: clampDescription(`${summary.date.long}更新。全体Tier1位は${first.name}（Tier ${first.tier}・勝率${first.winRate.toFixed(1)}%）、2位${second.name}、3位${third.name}。${gachiText}直近${summary.windowDays}日・${summary.analyzedMatches.toLocaleString("ja-JP")}件の対戦データから勝率・使用率で算出。`, 150) }
+  return { title, description: clampDescription(`【${summary.date.short}最新】現環境1位は${first.name}（Tier ${first.tier}・勝率${first.winRate.toFixed(1)}%）、2位${second.name}、3位${third.name}。${gachiText}直近${summary.windowDays}日・${summary.analyzedMatches.toLocaleString("ja-JP")}件の公式対戦データから勝率・使用率で毎日更新。`, 150) }
 }
 
 export function brawlerCopy(data: BrawlerPageData): Copy {
@@ -40,7 +40,7 @@ export function brawlerCopy(data: BrawlerPageData): Copy {
   const summary = brawlerSummary(data)
   if (!type || !summary) return base
   const tier = `${type === "gachi" ? "ガチTier" : "Tier"} ${data.cohorts[type].tier}`
-  return { title: `${base.title}【${tier}】`, description: clampDescription(summary.text, 150) }
+  return { title: `ブロスタ ${data.nameJa}【${tier}】評価・勝率・対策・おすすめマップ`, description: clampDescription(summary.text, 150) }
 }
 
 export function conditionPageCopy(data: ConditionPageData, now = Date.now()): Copy {
@@ -48,10 +48,19 @@ export function conditionPageCopy(data: ConditionPageData, now = Date.now()): Co
   const summary = conditionSummary(data)
   if (!summary) return base
   const fresh = isFresh(summary.date.iso, now)
+  const primaryRows = (data.cohorts.global.rows.length ? data.cohorts.global.rows : data.cohorts.gachi.rows)
+    .filter(row => row.sample_sufficient && Number.isFinite(row.win_rate))
+  const gachiRows = data.cohorts.global.rows.length
+    ? data.cohorts.gachi.rows.filter(row => row.sample_sufficient && Number.isFinite(row.win_rate))
+    : []
+  const modeLabel = data.entry.slug === "solo-showdown" ? "ソロバトルロイヤル（ソロ）" : data.entry.label
   const title = data.entry.kind === "modes"
-    ? (fresh ? `ブロスタ ${data.entry.label}最強キャラランキング【${summary.date.short}更新】` : `ブロスタ ${data.entry.label}最強キャラランキング｜勝率・おすすめ`)
-    : (fresh ? `ブロスタ ${data.entry.label}最強キャラ・おすすめ編成【${summary.date.short}更新】` : `ブロスタ ${data.entry.label}最強キャラ・おすすめ編成｜勝率ランキング`)
-  return { title, description: clampDescription(`${summary.text}全体とガチバトルの勝率・使用率を比較できます。`, 150) }
+    ? (fresh ? `ブロスタ ${modeLabel}の最強キャラランキング【${summary.date.short}最新】` : `ブロスタ ${modeLabel}の最強キャラランキング｜勝率・おすすめ`)
+    : (fresh ? `【ブロスタ】${data.entry.label}の最強キャラ・おすすめ編成【${summary.date.short}最新】` : `【ブロスタ】${data.entry.label}の最強キャラ・おすすめ編成｜勝率ランキング`)
+  const topSnippet = primaryRows.length
+    ? `【${summary.date.short}更新】${data.entry.label}の1位は${primaryRows[0].nameJa}（勝率${primaryRows[0].win_rate.toFixed(1)}%）${primaryRows[1] ? `、2位${primaryRows[1].nameJa}` : ""}${primaryRows[2] ? `、3位${primaryRows[2].nameJa}` : ""}。${gachiRows[0] ? `ガチバトル1位は${gachiRows[0].nameJa}。` : ""}全体・ガチバトル別の勝率と使用率を比較できます。`
+    : `${summary.text}全体とガチバトルの勝率・使用率を比較できます。`
+  return { title, description: clampDescription(topSnippet, 150) }
 }
 
 export function conditionHubCopy(kind: "modes" | "maps", index?: ConditionIndex | null): Copy {

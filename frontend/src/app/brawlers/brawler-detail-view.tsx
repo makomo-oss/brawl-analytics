@@ -141,7 +141,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
         <p className="text-xs font-bold text-muted-foreground mb-0.5 sm:mb-1">ブロスタ キャラ分析</p>
         <h1 className="text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight bg-gradient-to-r from-primary via-purple-400 to-cyan-400 bg-clip-text text-transparent">
           <span className="inline-block">{data.nameJa}の</span>
-          <span className="inline-block">勝率・相性</span>
+          <span className="inline-block">評価・勝率・対策</span>
         </h1>
       </div>
     </header>

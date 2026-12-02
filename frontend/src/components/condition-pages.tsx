@@ -163,6 +163,14 @@ export function ConditionDetailView({ data }: { data: ConditionPageData }) {
   const [selected, setSelected] = useState<Cohort>(data.cohorts.global.rows.length ? "global" : "gachi")
   const hasMapPreview = data.entry.kind === "maps" && Boolean(getMapImageUrl(entryMapName(data.entry)))
   const summary = conditionSummary(data)
+  const topRows = data.cohorts[selected].rows.filter(row => row.sample_sufficient).slice(0, 3)
+  const gachiMode = data.entry.modeIds.find(id => id !== "soloShowdown" && id !== "duoShowdown")
+  const gachiMapId = data.entry.kind === "maps" ? (data.entry.ids.gachi || data.entry.ids.global) : undefined
+  const companionHref = gachiMode && gachiMapId
+    ? `/companion?mode=${encodeURIComponent(gachiMode)}&map=${encodeURIComponent(gachiMapId.replace(/^gachi_/, ""))}`
+    : gachiMode
+      ? `/companion?mode=${encodeURIComponent(gachiMode)}`
+      : "/companion"
 
   return <div className="arena-workspace arena-conditions space-y-4 sm:space-y-8"><Breadcrumbs entry={data.entry} kind={data.entry.kind} />
     <header className={hasMapPreview ? "flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5" : "space-y-2.5"}>
@@ -172,10 +180,45 @@ export function ConditionDetailView({ data }: { data: ConditionPageData }) {
         </div>
       )}
       <div className="space-y-2 min-w-0 flex-1">
-        <h1 className={`${heading} flex items-center gap-2.5 sm:gap-3`}>{data.entry.kind === "modes" && <Image src={getModeIconUrl(data.entry.modeIds[0])} alt="" width={40} height={40} className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-md" />}<span><span className="inline-block">{data.entry.label}の</span><span className="inline-block">キャラランキング</span></span></h1>
+        <h1 className={`${heading} flex items-center gap-2.5 sm:gap-3`}>{data.entry.kind === "modes" && <Image src={getModeIconUrl(data.entry.modeIds[0])} alt="" width={40} height={40} className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-md" />}<span><span className="inline-block">{data.entry.label}の</span><span className="inline-block">最強キャラランキング</span></span></h1>
         {data.entry.kind === "maps" && <ModeIcons entry={data.entry} />}
+        {gachiMode && (
+          <div className="pt-1">
+            <Link href={companionHref} className="inline-flex items-center gap-1.5 min-h-10 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs sm:text-sm font-bold text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-400/60 transition-colors">
+              <span>{data.entry.kind === "maps" ? "このマップでBAN・ピック提案を使う" : "ガチバトルのBAN・ピック提案を使う"}</span>
+              <ArrowRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            </Link>
+          </div>
+        )}
       </div>
     </header>
+    {topRows.length > 0 && (
+      <section aria-labelledby="condition-top3-title" className="space-y-2.5">
+        <h2 id="condition-top3-title" className="font-bold text-base sm:text-lg flex items-center gap-2">
+          <Trophy aria-hidden="true" className="w-5 h-5 text-yellow-500 shrink-0" />
+          <span>おすすめ最強キャラ TOP{topRows.length}（{selected === "global" ? "全体" : "ガチバトル"}）</span>
+        </h2>
+        <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          {topRows.map((row, idx) => (
+            <li key={row.slug}>
+              <Link prefetch={false} href={`/brawlers/${row.slug}`} className="group flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3 sm:p-3.5 hover:border-primary/50 hover:bg-primary/5 transition-colors">
+                <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black tabular-nums ${idx === 0 ? "bg-amber-500/20 text-amber-300 border border-amber-400/40" : idx === 1 ? "bg-slate-400/15 text-slate-200 border border-slate-400/30" : "bg-orange-500/15 text-orange-300 border border-orange-400/30"}`}>
+                  {idx + 1}位
+                </span>
+                {row.imageUrl && <Image src={row.imageUrl} alt="" width={44} height={44} className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-primary/25 shrink-0" />}
+                <div className="min-w-0 flex-1">
+                  <span className="block font-extrabold text-sm text-zinc-100 group-hover:text-primary truncate">{row.nameJa}</span>
+                  <span className="block text-xs text-muted-foreground tabular-nums">
+                    勝率 <strong className={row.win_rate >= 50 ? "text-green-400" : "text-orange-400"}>{row.win_rate.toFixed(1)}%</strong> · 使用率 {row.use_rate.toFixed(2)}%
+                  </span>
+                </div>
+                <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
     <div role="tablist" aria-label="集計対象" className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 border border-border/50 p-1.5">
       {(["global", "gachi"] as const).map(type => <button key={type} type="button" role="tab" id={`${type}-tab`} aria-selected={selected === type} aria-controls={`${type}-panel`} tabIndex={selected === type ? 0 : -1} onClick={() => setSelected(type)}
         onKeyDown={event => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const next = event.key === "Home" ? "global" : event.key === "End" ? "gachi" : selected === "global" ? "gachi" : "global"; setSelected(next); document.getElementById(`${next}-tab`)?.focus() }}

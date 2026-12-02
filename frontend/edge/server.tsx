@@ -10,7 +10,7 @@ import { tierSummary } from "@/lib/page-insights"
 import { aboutCopy, ABOUT_REVISED } from "@/lib/about"
 import { privacyCopy, PRIVACY_REVISED } from "@/lib/privacy"
 import { contactCopy } from "@/lib/contact"
-import { COMPANION_FAQ, PLAYER_FAQ, brawlerFaq, conditionFaq, faqNode, tierFaq } from "@/lib/faq"
+import { COMPANION_FAQ, PLAYER_FAQ, brawlerFaq, brawlersDirectoryFaq, conditionFaq, faqNode, tierFaq } from "@/lib/faq"
 import { SITE_SECTIONS } from "@/lib/site-sections"
 import { applyBrawlerCatalog } from "@/lib/use-brawler-catalog"
 
@@ -95,6 +95,7 @@ export function renderPage(page: RuntimePage) {
   let structured: { "@context": string; "@graph": unknown[] } = general ? { "@context": "https://schema.org", "@graph": [...siteNodes(), ...generalNodes(page, url, copy.title, description)] } : pageSchema(page as import("@/lib/llm-data").PublicPage, schema, true)
   // FAQ goes last so the primary entity stays the first top-level Thing.
   if (page.kind === "detail") { const faq = faqNode(url, brawlerFaq(page.data)); if (faq) structured = { ...structured, "@graph": [...structured["@graph"], faq] } }
+  if (page.kind === "directory") { const faq = faqNode(url, brawlersDirectoryFaq(page.entries.length)); if (faq) structured = { ...structured, "@graph": [...structured["@graph"], faq] } }
   if (page.kind === "condition") { const faq = faqNode(url, conditionFaq(page.data)); if (faq) structured = { ...structured, "@graph": [...structured["@graph"], faq] } }
   const dataLinks = general ? "" : `<link rel="alternate" type="application/json" href="${SITE_URL}${dataPath(page.path)}"><link rel="describedby" type="application/json" href="${SITE_URL}/data/index.json"><link rel="describedby" type="application/ld+json" href="${SITE_URL}/data/catalog.jsonld">`
   const llmsLink = `<link rel="alternate" type="text/plain" title="LLMs.txt" href="${SITE_URL}/llms.txt">`

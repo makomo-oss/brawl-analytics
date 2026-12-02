@@ -51,7 +51,7 @@ const WEIGHTS = [
   { W_map: 0.2, W_counter: 0.5, W_syn: 0.3 }, // 敵3体
 ]
 
-export default function DraftCompanionPage({ initialCategories }: { initialCategories: DraftCategories }) {
+export default function DraftCompanionPage({ initialCategories, initialQueryMode = "", initialQueryMap = "" }: { initialCategories: DraftCategories; initialQueryMode?: string; initialQueryMap?: string }) {
   const catalogRevision = useBrawlerCatalog()
   const [phase, setPhase] = useState<Phase>("setup")
   const [categories, setCategories] = useState(initialCategories)
@@ -61,6 +61,42 @@ export default function DraftCompanionPage({ initialCategories }: { initialCateg
   const [selectedMap, setSelectedMap] = useState(initialCategories.mode_to_maps[initialCategories.modes[0]][0])
   const [myTeam, setMyTeam] = useState<Team>("blue")
   const [firstPickTeam, setFirstPickTeam] = useState<Team>("blue")
+
+  // Client-only deep-link preselection (?mode=...&map=...) so SSR HTML stays
+  // query-free while map pages can open the draft tool pre-configured.
+  const appliedQueryRef = useRef("")
+  useEffect(() => {
+    if (phase !== "setup") return
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+    const qMode = initialQueryMode || params?.get("mode") || ""
+    const qMap = initialQueryMap || params?.get("map") || ""
+    const key = `${qMode}|${qMap}`
+    if ((!qMode && !qMap) || appliedQueryRef.current === key) return
+    const matchMap = (list: string[], target: string) => {
+      const norm = (value: string) => value.replace(/^gachi_/, "").trim().toLowerCase()
+      return list.find(item => norm(item) === norm(target))
+    }
+    if (qMode && categories.modes.includes(qMode)) {
+      const maps = categories.mode_to_maps[qMode] ?? []
+      const matchedMap = qMap ? matchMap(maps, qMap) : undefined
+      appliedQueryRef.current = key
+      setSelectedMode(qMode)
+      if (matchedMap) setSelectedMap(matchedMap)
+      else if (maps.length > 0) setSelectedMap(maps[0])
+      return
+    }
+    if (qMap) {
+      for (const mode of categories.modes) {
+        const matchedMap = matchMap(categories.mode_to_maps[mode] ?? [], qMap)
+        if (matchedMap) {
+          appliedQueryRef.current = key
+          setSelectedMode(mode)
+          setSelectedMap(matchedMap)
+          return
+        }
+      }
+    }
+  }, [phase, initialQueryMode, initialQueryMap, categories])
 
   // Draft State
   const [allyBans, setAllyBans] = useState<string[]>([])
@@ -722,6 +758,18 @@ export default function DraftCompanionPage({ initialCategories }: { initialCateg
           {conditionPath("modes", selectedMode) && <Link href={conditionPath("modes", selectedMode)!} className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">{translateMode(selectedMode)}のランキング</Link>}
           {selectedMap && conditionPath("maps", selectedMap) && <Link href={conditionPath("maps", selectedMap)!} className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">{translateMap(selectedMap)}のランキング</Link>}
         </nav>
+        <section aria-labelledby="companion-how-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3">
+          <h2 id="companion-how-title" className="font-bold text-lg">ガチバトル ピック提案の仕組み（4軸スコア）</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            エリート以上のガチバトル対戦データをもとに、盤面の進行に合わせて4つの指標を自動で重み付けしておすすめキャラを算出します。
+          </p>
+          <ul className="grid sm:grid-cols-2 gap-2.5 text-xs sm:text-sm text-muted-foreground">
+            <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3"><strong className="block text-zinc-200 mb-0.5">1. マップ適性</strong>選択したマップでのTierスコア・勝率を評価</li>
+            <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3"><strong className="block text-zinc-200 mb-0.5">2. モード適性</strong>同じルールのモード全体での安定感を反映</li>
+            <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3"><strong className="block text-zinc-200 mb-0.5">3. 対面カウンター相性</strong>すでに確定した敵ピックに対する有利度を計算</li>
+            <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3"><strong className="block text-zinc-200 mb-0.5">4. 味方シナジー</strong>味方ピックと組んだときの勝率上昇幅を加算</li>
+          </ul>
+        </section>
         <FaqSection id="faq-companion" items={COMPANION_FAQ} />
       </div>
     )

@@ -9,7 +9,7 @@ const compile = async entry => {
   return import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
 }
 const { tierSummary, rankedRows, brawlerSummary, conditionSummary, clampDescription } = await compile("src/lib/page-insights.ts")
-const { tierFaq, brawlerFaq, conditionFaq, faqNode, PLAYER_FAQ, COMPANION_FAQ } = await compile("src/lib/faq.ts")
+const { tierFaq, brawlerFaq, brawlersDirectoryFaq, conditionFaq, faqNode, PLAYER_FAQ, COMPANION_FAQ } = await compile("src/lib/faq.ts")
 const { tierCopy, brawlerCopy, conditionPageCopy } = await compile("src/lib/page-copy.ts")
 const { jstDate } = await compile("src/lib/dates.ts")
 const { searchCopy, brawlerSearchCopy } = await compile("src/lib/seo.ts")
@@ -61,7 +61,7 @@ assert.equal(tierFaq(null, null).some(item => item.question.includes("一番強�
 
 // Title freshness guard.
 const now = Date.parse(jstDate(global.updated_at).iso)
-assert.match(tierCopy(global, now + 60_000).title, new RegExp(`【${jstDate(global.updated_at).short}更新】$`))
+assert.match(tierCopy(global, now + 60_000).title, new RegExp(`【${jstDate(global.updated_at).short}最新】$`))
 assert.equal(tierCopy(global, now + 8 * 24 * 3600_000).title, searchCopy.tier.title)
 assert.ok(tierCopy(global, now).description.length <= 150)
 
@@ -77,7 +77,7 @@ for (const entry of entries) {
   const judged = ["global", "gachi"].some(type => data.cohorts[type].stats?.sample_sufficient && data.cohorts[type].tier !== "N/A")
   if (judged) {
     sufficient++
-    assert.match(copy.title, /【(?:ガチ)?Tier [^】]+】$/)
+    assert.match(copy.title, /【(?:ガチ)?Tier [^】]+】評価・勝率・対策・おすすめマップ$/)
     assert.ok(text.startsWith(brawlerSummary(data).date.long))
     assert.ok(faq.some(item => item.question.endsWith("強いですか？")))
   } else {
@@ -121,8 +121,15 @@ for (const entry of [...index.modes, ...index.maps]) {
 const gachiTierFaq = tierFaq(summary, global, gachiSummary)
 assert.ok(gachiTierFaq.some(item => item.question.includes("ガチバトル")))
 assert.ok(PLAYER_FAQ.some(item => item.question.includes("見方")))
+assert.ok(PLAYER_FAQ.some(item => item.question.includes("プレイヤー名だけ")))
 assert.ok(PLAYER_FAQ.some(item => item.question.includes("内部レート")))
 assert.ok(COMPANION_FAQ.some(item => item.question.includes("1-2-2-1")))
+assert.equal(brawlersDirectoryFaq(entries.length).length, 3)
+const soloEntry = index.modes.find(entry => entry.slug === "solo-showdown")
+if (soloEntry) {
+  const soloCopy = conditionPageCopy(conditionPage(snapshot, soloEntry, index), now)
+  assert.match(soloCopy.title, /ソロバトルロイヤル（ソロ）/)
+}
 
 // llms.txt: real top names and links, no invented numbers, and no ranking
 // sections when the data is unusable.

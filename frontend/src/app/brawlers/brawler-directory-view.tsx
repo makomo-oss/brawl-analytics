@@ -6,6 +6,8 @@ import Image from "next/image"
 import { ArrowLeft, Search, Users, X } from "lucide-react"
 import type { brawlerEntries, Cohort } from "@/lib/brawler-page-data"
 import { brawlerRarityLabel, directorySorts, filterAndSortBrawlers, type DirectorySort } from "@/lib/brawler-directory"
+import { FaqSection } from "@/components/faq-section"
+import { brawlersDirectoryFaq } from "@/lib/faq"
 
 const controlStyle = "h-11 w-full rounded-xl border text-base sm:text-sm outline-none transition-colors"
 
@@ -219,6 +221,7 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
           <ArrowLeft aria-hidden="true" className="w-4 h-4" />Tier表に戻る
         </Link>
       </nav>
+      <FaqSection id="faq-brawlers" items={brawlersDirectoryFaq(entries.length)} />
     </div>
   )
 }

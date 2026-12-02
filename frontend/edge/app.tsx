@@ -41,7 +41,10 @@ function PageView({ page, href }: { page: RuntimePage; href: string }) {
   if (page.kind === "about") return <AboutView />
   if (page.kind === "privacy") return <PrivacyView />
   if (page.kind === "contact") return <ContactView />
-  if (page.kind === "companion") return <DraftCompanionPage initialCategories={page.categories} />
+  if (page.kind === "companion") {
+    const params = new URL(href, "https://brawl-lab.sozai-hub.com").searchParams
+    return <DraftCompanionPage initialCategories={page.categories} initialQueryMode={params.get("mode") || ""} initialQueryMap={params.get("map") || ""} />
+  }
   return page.kind === "home" ? <HomeView initialTierData={page.tierData} initialMatchups={page.initialMatchups} /> : page.kind === "tier" ? <TierView initialTierData={page.tierData} initialGachiTierData={page.gachiTierData} initialMatchups={page.initialMatchups} /> : page.kind === "detail" ? <BrawlerDetailView data={page.data} /> : page.kind === "directory" ? <BrawlerDirectoryView entries={page.entries} /> : page.kind === "condition" ? <ConditionDetailView data={page.data} /> : <ConditionDirectoryView index={page.index} kind={page.category} />
 }
 

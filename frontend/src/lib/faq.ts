@@ -11,6 +11,7 @@ export interface FaqItem { question: string; answer: string; links?: FaqLink[] }
 
 export const PLAYER_FAQ: FaqItem[] = [
   { question: "ブロスタの戦績はどうやって確認できますか？", answer: "このページでプレイヤー名かプレイヤータグ（#から始まる英数字）を入力して検索すると、登録不要・無料で公式APIからトロフィー、ガチバトルのスコア、最近のバトル履歴を取得して表示します。クラブ検索に切り替えると、クラブのメンバーも確認できます。" },
+  { question: "プレイヤー名だけで検索できますか？（タグがわからない場合）", answer: "はい。プレイヤータグがわからない場合でも、ゲーム内のプレイヤー名を入力すると一致する候補が表示され、自分のデータや試合履歴をそのまま確認できます。候補が複数ある場合はトロフィー数やアイコンから選択できます。" },
   { question: "ブロスタの戦績の見方・確認できる項目は？", answer: "検索結果では現在のトロフィー、最高トロフィー、ガチバトルの現在・最高ランク、直近のバトル履歴、キャラ別の勝率・トロフィー、モード・マップ別の勝率を確認できます。戦績を同期すると直近7・30・60日の勝率推移や全体平均との差も比較できます。" },
   { question: "プレイヤータグはどこで確認できますか？", answer: "ゲーム内で自分のプロフィールを開くと、名前の近くに「#」から始まるプレイヤータグが表示されます。タグがわからない場合は、プレイヤー名で検索して候補から選ぶこともできます。" },
   { question: "勝率はどのように計算していますか？", answer: "勝率は「勝ち ÷（勝ち＋負け）」で計算し、引き分けは含めません。試合数による振れを示す目安幅（Wilsonの95%区間）も表示し、10試合未満の成績は参考値として扱います。同じ条件の全体平均との差も確認できます。" },
@@ -18,6 +19,27 @@ export const PLAYER_FAQ: FaqItem[] = [
   { question: "どの期間の戦績を分析できますか？", answer: "同期して保存した戦績を、直近7日・30日・60日から選んで、キャラ・モード・マップ別に分析できます。保存済みの戦績が多い場合は最新10,000試合までを分析し、60日より古い記録は削除されます。" },
   { question: "自動で戦績を記録できますか？", answer: "プレイヤーページで自動同期をONにすると、サイトを閉じていても一定間隔で戦績を取得して蓄積します。OFFにすると自動取得は止まります。" },
 ]
+
+export function brawlersDirectoryFaq(totalCount: number): FaqItem[] {
+  return [
+    {
+      question: "ブロスタのキャラクターは現在何体掲載されていますか？",
+      answer: totalCount > 0
+        ? `現在、対戦データが記録されている全${totalCount}体のキャラクターを掲載しています。新キャラも公式APIの対戦データが記録され次第、自動的に一覧と個別分析ページが追加されます。`
+        : "対戦データが記録されている全キャラクターを掲載しています。新キャラも公式APIのデータが記録され次第、自動的に追加されます。",
+    },
+    {
+      question: "レア度別や勝率順でキャラを比較できますか？",
+      answer: "はい。レア度フィルター（ウルトラレジェンド・レジェンド・ウルトラレア等）と並び替え（五十音順・勝率が高い順・使用率が高い順・レア度順）を組み合わせて、全体またはガチバトル（エリート以上）の成績を比較できます。",
+      links: [{ href: "/tier", label: "総合Tier表を見る" }],
+    },
+    {
+      question: "キャラごとの対策やおすすめマップはどこで確認できますか？",
+      answer: "一覧から各キャラのカードを選ぶと、Tier・勝率・使用率に加えて、得意なモード、おすすめマップ、有利な敵キャラ、対策となるカウンター（苦手な相手）、相性のよい味方までまとめて確認できます。",
+      links: [{ href: "/maps", label: "マップ別ランキング" }, { href: "/modes", label: "モード別ランキング" }],
+    },
+  ]
+}
 
 export const COMPANION_FAQ: FaqItem[] = [
   { question: "BAN・ピックツールの使い方は？", answer: "モード、マップ、自チーム、先攻チームを選んで「ドラフトを開始する」を押します。味方と敵のBANを入力したあと、ピック順に沿って味方・敵のキャラを選ぶと、その時点のおすすめ候補を表示します。" },
@@ -108,11 +130,21 @@ export function brawlerFaq(data: BrawlerPageData): FaqItem[] {
     const stats = cohort.stats!
     const rank = Number.isFinite(stats.rank_position) ? `（${stats.rank_position}位）` : ""
     items.push({ question: `${name}は強いですか？`, answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。`, links: [{ href: "/tier", label: "Tier表を見る" }] })
+    if (type === "global" && data.cohorts.gachi.stats?.sample_sufficient === true && data.cohorts.gachi.tier !== "N/A") {
+      const gachi = data.cohorts.gachi
+      const gStats = gachi.stats!
+      const gRank = Number.isFinite(gStats.rank_position) ? `（${gStats.rank_position}位）` : ""
+      items.push({
+        question: `${name}はガチバトルでも強いですか？`,
+        answer: `${COHORT_LABEL.gachi}では${name}はTier ${gachi.tier}${gRank}、勝率${gStats.win_rate.toFixed(1)}%・使用率${gStats.use_rate.toFixed(2)}%です（${gStats.total_matches.toLocaleString("ja-JP")}件）。マップや敵構成に応じた相性はピックツールでも確認できます。`,
+        links: [{ href: "/companion", label: "BAN・ピックツール" }],
+      })
+    }
   }
   const source = type || (data.cohorts.global.stats ? "global" : "gachi")
   const cohort = data.cohorts[source]
   const counters = cohort.unfavorable.slice(0, 3)
-  if (counters.length) items.push({ question: `${name}のカウンター（苦手なキャラ）は？`, answer: `${cohort.matchupScope}の対戦データでは、${counters.map(row => `${row.nameJa}（敵にいる試合の補正勝率${row.win_rate.toFixed(1)}%・${row.matches.toLocaleString("ja-JP")}件）`).join("、")}が苦手な相手です。勝率は${name}側のチーム成績です。`, links: counters.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })) })
+  if (counters.length) items.push({ question: `${name}の対策・カウンター（苦手なキャラ）は？`, answer: `${cohort.matchupScope}の対戦データでは、${counters.map(row => `${row.nameJa}（敵にいる試合の補正勝率${row.win_rate.toFixed(1)}%・${row.matches.toLocaleString("ja-JP")}件）`).join("、")}が対策として有効なカウンター候補です。勝率は${name}側のチーム成績です。`, links: counters.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })) })
   const maps = cohort.maps.slice(0, 3)
   const mode = bestMode(data, source)
   if (maps.length) items.push({ question: `${name}のおすすめマップは？`, answer: `勝率の信頼区間の下限が高い順に、${maps.map(row => `${row.label}（勝率${row.win_rate.toFixed(1)}%）`).join("、")}がおすすめです。${mode ? `モード別では${mode.label}の成績が安定しています。` : ""}` })

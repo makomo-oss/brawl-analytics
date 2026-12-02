@@ -9,7 +9,8 @@ export const getInitialTierData = cache(async (type: "global" | "gachi"): Promis
   url.searchParams.set("type", type)
   if (type === "gachi") url.searchParams.set("rank_tier", "all")
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const backoffMs = [1000, 2000, 4000, 8000]
+  for (let attempt = 0; attempt <= backoffMs.length; attempt++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(45000) })
       if (!response.ok) throw new Error(`Tier API returned HTTP ${response.status}`)
@@ -17,7 +18,8 @@ export const getInitialTierData = cache(async (type: "global" | "gachi"): Promis
       if (!isTierListData(data)) throw new Error("Tier API returned invalid data")
       return data
     } catch {
-      if (attempt === 2) throw new Error(`Cannot prerender ${type} Tier data; the existing deployment should be retained`)
+      if (attempt === backoffMs.length) throw new Error(`Cannot prerender ${type} Tier data; the existing deployment should be retained`)
+      await new Promise(resolve => setTimeout(resolve, backoffMs[attempt]))
     }
   }
   throw new Error("Unreachable Tier fetch state")

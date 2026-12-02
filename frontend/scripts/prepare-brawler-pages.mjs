@@ -10,17 +10,44 @@ export function validTier(value) {
     Object.values(value.characters).every(validStats) && Object.values(value.tiers).every(names => Array.isArray(names) && names.every(name => validStats(value.characters[name])))
 }
 
-export async function fetchData(api, path, validate, fetcher = fetch) {
-  for (let attempt = 0; attempt < 3; attempt++) {
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504])
+const TRANSIENT_BACKOFF_MS = [1500, 3000, 6000, 10000, 15000]
+const DEFAULT_MAX_ATTEMPTS = 3
+const TRANSIENT_MAX_ATTEMPTS = TRANSIENT_BACKOFF_MS.length + 1
+
+function retryDelayMs(attempt, retryAfterHeader) {
+  const parsed = retryAfterHeader ? Number(retryAfterHeader) : NaN
+  if (Number.isFinite(parsed) && parsed > 0) return Math.min(parsed * 1000, 20000)
+  return TRANSIENT_BACKOFF_MS[Math.min(attempt, TRANSIENT_BACKOFF_MS.length - 1)]
+}
+
+export async function fetchData(
+  api,
+  path,
+  validate,
+  fetcher = fetch,
+  { sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {},
+) {
+  for (let attempt = 0; attempt < TRANSIENT_MAX_ATTEMPTS; attempt++) {
+    let transient = false
+    let retryAfter = null
     try {
       const response = await fetcher(new URL(path, api), { signal: AbortSignal.timeout(60000) })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      if (!response.ok) {
+        transient = RETRYABLE_STATUS.has(response.status)
+        retryAfter = response.headers?.get?.('retry-after') ?? null
+        throw new Error(`HTTP ${response.status}`)
+      }
       const data = await response.json()
       if (!validate(data)) throw new Error('Invalid response')
       return data
     } catch (error) {
-      if (attempt === 2) throw new Error(`Cannot build character pages: ${path}: ${error.message}`)
-      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)))
+      if (!transient && error?.message !== 'Invalid response' && !/^HTTP \d+$/.test(error?.message || '')) {
+        transient = true
+      }
+      const maxAttempts = transient ? TRANSIENT_MAX_ATTEMPTS : DEFAULT_MAX_ATTEMPTS
+      if (attempt >= maxAttempts - 1) throw new Error(`Cannot build character pages: ${path}: ${error.message}`)
+      await sleep(transient ? retryDelayMs(attempt, retryAfter) : 1000 * (attempt + 1))
     }
   }
 }

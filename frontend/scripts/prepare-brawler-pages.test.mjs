@@ -30,6 +30,39 @@ test('recovers from a temporary API error without publishing fallback statistics
   assert.deepEqual(data, tier)
 })
 
+test('recovers from repeated transient 503 bursts with progressive backoff', async () => {
+  let calls = 0
+  const delays = []
+  const data = await fetchData(
+    'https://example.com',
+    '/meta/characters/surge?type=gachi&rank_tier=all',
+    validTier,
+    async () => {
+      calls++
+      return calls <= 5 ? { ok: false, status: 503 } : { ok: true, json: async () => tier }
+    },
+    { sleep: async ms => { delays.push(ms) } },
+  )
+  assert.equal(calls, 6)
+  assert.deepEqual(delays, [1500, 3000, 6000, 10000, 15000])
+  assert.deepEqual(data, tier)
+})
+
+test('fails the build after transient 503 persists across all retries', async () => {
+  let calls = 0
+  await assert.rejects(
+    fetchData(
+      'https://example.com',
+      '/meta/characters/surge?type=gachi&rank_tier=all',
+      validTier,
+      async () => { calls++; return { ok: false, status: 503 } },
+      { sleep: async () => {} },
+    ),
+    /Cannot build character pages.*HTTP 503/,
+  )
+  assert.equal(calls, 6)
+})
+
 test('fails the build after repeated malformed responses', async () => {
   let calls = 0
   await assert.rejects(fetchData('https://example.com', '/meta/tier-list', validTier, async () => {

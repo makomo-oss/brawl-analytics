@@ -35,7 +35,7 @@ export function ArenaHeroStage() {
 
 const tools = [
   { number: "01", pill: "戦績・勝率推移", icon: BarChart3, href: "/player", title: "自分を知る", eyebrow: "YOUR PERFORMANCE", lead: "戦績の中に、あなたの強み。", description: "得意キャラ・メタギャップ・クラブ分析まで。自分のプレイを、データで振り返ろう。", action: "ダッシュボードへ", className: "arena-tool-player is-sky" },
-  { number: "02", pill: "勝率・使用率・ランク別", icon: Trophy, href: "/tier", title: "環境を読む", eyebrow: "READ THE META", lead: "次の試合に、誰を連れていく？", description: "勝率・使用率・ランク別の環境をチェック。モードやマップに合うキャラを見つけよう。", action: "Tier表をチェック", className: "arena-tool-meta is-gold" },
+  { number: "02", pill: "勝率・使用率・ランク別", icon: Trophy, href: "/tier", title: "環境を読む", eyebrow: "READ THE META", lead: "次の試合に、誰を連れていく？", description: "勝率・使用率・ランク別の環境をチェック。モードやマップに合うキャラを見つけよう。", action: "最強キャラTier表へ", className: "arena-tool-meta is-gold" },
   { number: "03", pill: "6 BAN・1-2-2-1対応", icon: Swords, href: "/companion", title: "ピックを決める", eyebrow: "MAKE YOUR NEXT MOVE", lead: "その一手に、理由がある。", description: "味方のシナジー、相手へのカウンター、マップ適性。編成から、次の候補を探そう。", action: "BAN・Pick支援へ", className: "arena-tool-draft is-emerald" },
 ];
 

@@ -41,10 +41,16 @@ function generalNodes(page: RuntimePage, url: string, name: string, description:
   if (page.kind === "tier") {
     const summary = tierSummary(page.tierData, "global")
     const gachiSummary = tierSummary(page.gachiTierData, "gachi")
+    webPage.keywords = ["ブロスタ 最強", "ブロスタ 最強キャラ", "ブロスタ 最強キャラランキング", "ブロスタ ティア表", "ブロスタ ガチバトル 最強"]
     if (summary) {
       webPage.mainEntity = reference(`${url}#top10`)
-      nodes.push({ "@type": "ItemList", "@id": `${url}#top10`, name: "全体Tier 上位10キャラ", itemListOrder: "https://schema.org/ItemListOrderAscending", numberOfItems: summary.top.length,
+      nodes.push({ "@type": "ItemList", "@id": `${url}#top10`, name: "ブロスタ最強キャラランキング TOP10", itemListOrder: "https://schema.org/ItemListOrderAscending", numberOfItems: summary.top.length,
         itemListElement: summary.top.map(row => ({ "@type": "ListItem", position: row.rank, name: row.name, url: `${SITE_URL}/brawlers/${row.slug}` })) })
+    }
+    if (gachiSummary) {
+      const gachiTop = gachiSummary.top.slice(0, 5)
+      nodes.push({ "@type": "ItemList", "@id": `${url}#gachi-top5`, name: "ガチバトル（エリート以上）最強キャラ TOP5", itemListOrder: "https://schema.org/ItemListOrderAscending", numberOfItems: gachiTop.length,
+        itemListElement: gachiTop.map(row => ({ "@type": "ListItem", position: row.rank, name: row.name, url: `${SITE_URL}/brawlers/${row.slug}` })) })
     }
     nodes.push(faqNode(url, tierFaq(summary, page.tierData, gachiSummary)))
   }

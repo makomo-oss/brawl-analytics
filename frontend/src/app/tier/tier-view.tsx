@@ -22,7 +22,7 @@ import DocumentLink from "@/components/document-link"
 
 import { characterDetailUrl, initialMatchup, type InitialMatchups } from "@/lib/matchup-preview"
 import { fetchPublicStats, getCachedPublicStats } from "@/lib/public-stats-cache"
-import { tierSummary } from "@/lib/page-insights"
+import { strongestByRarity, tierSummary, tierTopPickups } from "@/lib/page-insights"
 import { tierFaq } from "@/lib/faq"
 import { DataSummary } from "@/components/data-summary"
 import { RankingTable } from "@/components/ranking-table"
@@ -89,6 +89,8 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
   // Built from the server payload only, so server and client text match.
   const initialSummary = tierSummary(initialTierData, "global")
   const initialGachiSummary = tierSummary(initialGachiTierData, "gachi")
+  const initialPickups = tierTopPickups(initialTierData, initialGachiTierData, initialMatchups, 5)
+  const initialRarityBest = strongestByRarity(initialTierData)
   const initialFaq = tierFaq(initialSummary, initialTierData, initialGachiSummary)
   const [tierData, setTierData] = useState<TierListData | null>(initialTierData)
   const [loading, setLoading] = useState(false)
@@ -341,8 +343,8 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
           <h1 className="text-[1.5rem] sm:text-3xl leading-tight font-extrabold tracking-tight flex items-center gap-2 sm:gap-2.5">
             <Trophy aria-hidden="true" className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
             <span>
-              <span className="inline-block">ブロスタ</span>
-              <span className="inline-block">最強キャラ・ティア表</span>
+              <span className="inline-block">ブロスタ最強キャラ</span>
+              <span className="inline-block">ランキング・ティア表</span>
             </span>
           </h1>
           {!loading && tierData && (
@@ -561,7 +563,8 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
         )}
       </section>
 
-      <div className="space-y-4">
+      <section id="tier-board" aria-labelledby="tier-board-title" className="space-y-4">
+        <h2 id="tier-board-title" className="sr-only">ブロスタ最強キャラ ティア表（最新環境）</h2>
         {loading ? (
           <div className="h-64 flex items-center justify-center border rounded-xl bg-card/50 backdrop-blur-sm">
             <span className="text-primary font-medium animate-pulse flex items-center gap-2">
@@ -594,7 +597,7 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
                   <Card key={tierKey} data-arena-tier={tierKey} className="arena-tier-row overflow-hidden backdrop-blur-sm">
                     <div className="flex flex-col md:flex-row">
                       <div className="arena-tier-label md:w-28 flex md:flex-col items-center justify-between md:justify-center gap-1.5 p-3.5 md:p-4" title={config.label}>
-                        <h2 className="text-3xl md:text-4xl font-black tracking-tight">{tierKey}</h2>
+                        <h3 className="text-3xl md:text-4xl font-black tracking-tight">{tierKey}</h3>
                         <span className="arena-tier-count tabular-nums">{chars.length}体</span>
                       </div>
 
@@ -639,12 +642,22 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
             )}
           </div>
         )}
-      </div>
+      </section>
 
-      <Link href="/brawlers" className="inline-flex items-center min-h-10 sm:min-h-0 text-sm font-medium text-primary hover:underline">キャラ詳細一覧を見る</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/brawlers" className="inline-flex items-center min-h-10 sm:min-h-0 text-sm font-medium text-primary hover:underline">キャラ詳細一覧を見る</Link>
+        <nav aria-label="ページ内目次" className="flex flex-wrap items-center gap-1.5 text-xs">
+          {initialPickups.length > 0 && <a href="#tier-top5-analysis" className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-bold text-zinc-300 hover:border-primary/40 hover:text-primary">最強TOP5</a>}
+          <a href="#tier-top" className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-bold text-zinc-300 hover:border-primary/40 hover:text-primary">全体TOP10</a>
+          {selectedType === "global" && initialGachiSummary && <a href="#tier-gachi-top" className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-bold text-zinc-300 hover:border-primary/40 hover:text-primary">ガチTOP5</a>}
+          {initialRarityBest.length > 0 && <a href="#tier-by-rarity" className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-bold text-zinc-300 hover:border-primary/40 hover:text-primary">レア度別最強</a>}
+          <a href="#tier-modes" className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-bold text-zinc-300 hover:border-primary/40 hover:text-primary">モード別</a>
+          <a href="#faq-tier" className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-bold text-zinc-300 hover:border-primary/40 hover:text-primary">FAQ</a>
+        </nav>
+      </div>
       {!loading && (activeSummary || tierData) && (
         <section aria-labelledby="tier-summary-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-2 min-w-0">
-          <h2 id="tier-summary-title" className="font-bold text-base sm:text-lg text-zinc-100">環境サマリー・集計対象</h2>
+          <h2 id="tier-summary-title" className="font-bold text-base sm:text-lg text-zinc-100">現環境の最強キャラ傾向・集計対象</h2>
           <DataSummary summary={activeSummary} />
           <p className="text-xs leading-relaxed text-muted-foreground">
             {selectedType === "gachi"
@@ -654,11 +667,106 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
           </p>
         </section>
       )}
-      <RankingTable id="tier-top" title={`${activeScopeLabel}Tier 上位10キャラ`} rows={loading ? [] : activeSummary?.top || []} />
+      {initialPickups.length > 0 && (
+        <section id="tier-top5-analysis" aria-labelledby="tier-top5-analysis-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="space-y-1">
+            <h2 id="tier-top5-analysis-title" className="font-bold text-lg text-zinc-100">現環境の最強キャラ TOP{initialPickups.length}（強み・ガチバトル評価・対策）</h2>
+            <p className="text-xs text-muted-foreground">全体Tierスコア上位キャラの実測データ（勝率・使用率・有利対面・対策カウンター）を毎日自動更新しています。</p>
+          </div>
+          <ol className="grid gap-3 md:grid-cols-2">
+            {initialPickups.map((item) => (
+              <li key={item.id} className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-3.5 sm:p-4 space-y-2.5 min-w-0">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 border border-primary/35 text-xs font-black text-primary tabular-nums">
+                    {item.rank}位
+                  </span>
+                  {item.imageUrl && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={item.imageUrl} alt="" width={44} height={44} loading="lazy" className="w-11 h-11 rounded-xl border border-primary/25 shrink-0 object-cover" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <DocumentLink href={`/brawlers/${item.slug}`} className="font-extrabold text-base text-zinc-100 hover:text-primary hover:underline truncate">
+                        {item.name}
+                      </DocumentLink>
+                      <Badge variant="outline" className="text-[11px] font-black border-primary/40 text-primary">
+                        Tier {item.tier}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+                      全体勝率 <strong className={item.winRate >= 50 ? "text-green-400" : "text-orange-400"}>{item.winRate.toFixed(1)}%</strong> · 使用率 {item.useRate.toFixed(2)}% · {item.matches.toLocaleString("ja-JP")}件
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-1 text-xs leading-relaxed text-muted-foreground">
+                  {item.gachiTier && item.gachiWinRate !== null && (
+                    <p className="tabular-nums">
+                      <span className="font-bold text-zinc-300">ガチバトル評価：</span>Tier {item.gachiTier}（勝率{item.gachiWinRate.toFixed(1)}%）
+                    </p>
+                  )}
+                  {item.favorable.length > 0 && (
+                    <p>
+                      <span className="font-bold text-emerald-400">有利な対面：</span>
+                      {item.favorable.map((pair, idx) => (
+                        <span key={pair.slug}>
+                          {idx > 0 && "、"}
+                          <DocumentLink href={`/brawlers/${pair.slug}`} className="text-zinc-200 hover:text-primary hover:underline">{pair.name}</DocumentLink>
+                          <span className="tabular-nums">（{pair.winRate.toFixed(1)}%）</span>
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  {item.counters.length > 0 && (
+                    <p>
+                      <span className="font-bold text-rose-400">対策・苦手キャラ：</span>
+                      {item.counters.map((pair, idx) => (
+                        <span key={pair.slug}>
+                          {idx > 0 && "、"}
+                          <DocumentLink href={`/brawlers/${pair.slug}`} className="text-zinc-200 hover:text-primary hover:underline">{pair.name}</DocumentLink>
+                          <span className="tabular-nums">（{pair.winRate.toFixed(1)}%）</span>
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <RankingTable id="tier-top" title={`${activeScopeLabel}最強キャラランキング TOP10`} rows={loading ? [] : activeSummary?.top || []} />
       {selectedType === "global" && initialGachiSummary && (
         <RankingTable id="tier-gachi-top" title="ガチバトル（エリート以上）Tier 上位5キャラ" rows={initialGachiSummary.top.slice(0, 5)} />
       )}
-      <section aria-labelledby="tier-modes-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3">
+      {initialRarityBest.length > 0 && (
+        <section id="tier-by-rarity" aria-labelledby="tier-by-rarity-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3 min-w-0">
+          <div className="space-y-1">
+            <h2 id="tier-by-rarity-title" className="font-bold text-lg text-zinc-100">レア度別の最強キャラ</h2>
+            <p className="text-xs text-muted-foreground">手持ちや育成優先度の参考に、各レア度で全体Tierスコアが最も高いキャラを抽出しています。</p>
+          </div>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {initialRarityBest.map(({ rarityId, rarityLabel, brawler }) => (
+              <li key={rarityId}>
+                <DocumentLink href={`/brawlers/${brawler.slug}`} className="group flex items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3 hover:border-primary/50 hover:bg-primary/5 transition-colors">
+                  {brawler.imageUrl && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={brawler.imageUrl} alt="" width={40} height={40} loading="lazy" className="w-10 h-10 rounded-lg border border-zinc-700/60 shrink-0 object-cover" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-bold text-muted-foreground">{rarityLabel}</span>
+                    <span className="block text-sm font-extrabold text-zinc-100 group-hover:text-primary truncate">{brawler.name}</span>
+                    <span className="block text-xs text-muted-foreground tabular-nums">
+                      Tier {brawler.tier} · 勝率{brawler.winRate.toFixed(1)}%（全体{brawler.rank}位）
+                    </span>
+                  </div>
+                  <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                </DocumentLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section id="tier-modes" aria-labelledby="tier-modes-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="tier-modes-title" className="font-bold text-lg">モード別・マップ別の最強キャラランキング</h2>
           <div className="flex items-center gap-3 text-xs font-bold">
@@ -676,7 +784,7 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
           ))}
         </nav>
       </section>
-      <FaqSection id="faq-tier" items={initialFaq} />
+      <FaqSection id="faq-tier" title="ブロスタ最強キャラに関するよくある質問" items={initialFaq} />
 
       {/* キャラクター詳細モーダル (Sheet) */}
       {selectedChar && <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>

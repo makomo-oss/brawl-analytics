@@ -6,7 +6,7 @@ import type { FaqItem } from "@/lib/faq"
 // and the Worker's renderToString.
 export function FaqSection({ id, items, title = "よくある質問" }: { id: string; items: FaqItem[]; title?: string }) {
   if (!items.length) return null
-  return <section aria-labelledby={`${id}-title`} className="space-y-3 min-w-0">
+  return <section id={id} aria-labelledby={`${id}-title`} className="space-y-3 min-w-0">
     <h2 id={`${id}-title`} className="font-bold text-lg">{title}</h2>
     <div className="divide-y divide-border/40 rounded-2xl border border-zinc-800/80 bg-zinc-900/40">
       {items.map(item => <details key={item.question} className="group px-4 py-1 sm:px-5 sm:py-1.5">

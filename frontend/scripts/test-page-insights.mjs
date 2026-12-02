@@ -8,7 +8,7 @@ const compile = async entry => {
     alias: Object.fromEntries(["link", "image", "navigation"].map(name => [`next/${name}`, fileURLToPath(new URL(`../edge/${name}.tsx`, import.meta.url))])), define: { "process.env.NODE_ENV": '"production"' } })
   return import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
 }
-const { tierSummary, rankedRows, brawlerSummary, conditionSummary, clampDescription } = await compile("src/lib/page-insights.ts")
+const { tierSummary, tierTopPickups, strongestByRarity, rankedRows, brawlerSummary, conditionSummary, clampDescription } = await compile("src/lib/page-insights.ts")
 const { tierFaq, brawlerFaq, brawlersDirectoryFaq, conditionFaq, faqNode, PLAYER_FAQ, COMPANION_FAQ } = await compile("src/lib/faq.ts")
 const { tierCopy, brawlerCopy, conditionPageCopy } = await compile("src/lib/page-copy.ts")
 const { jstDate } = await compile("src/lib/dates.ts")
@@ -48,11 +48,30 @@ const customScopeSummary = tierSummary(gachi, "gachi", undefined, "エメラル�
 assert.ok(customScopeSummary.text.includes("エメラルドハント・ガチバトル（レジェンド）Tierスコア1位は"))
 assert.doesNotMatch(customScopeSummary.text, bad)
 
+// Top 5 pickups & rarity strongest: real rows only, empty on invalid/insufficient.
+const sampleMatchups = {
+  global: Object.fromEntries(Object.entries(snapshot.details.global).map(([k, v]) => [k, { kamo: v.kamo, tenteki: v.tenteki }])),
+  gachi: {},
+}
+const pickups = tierTopPickups(global, gachi, sampleMatchups, 5)
+assert.equal(pickups.length, 5)
+assert.equal(pickups[0].id, rows[0].id)
+assert.doesNotMatch(JSON.stringify(pickups), bad)
+assert.deepEqual(tierTopPickups(null, gachi, sampleMatchups), [])
+const rarityBest = strongestByRarity(global)
+assert.ok(rarityBest.length >= 4)
+assert.equal(new Set(rarityBest.map(r => r.rarityId)).size, rarityBest.length)
+for (let i = 1; i < rarityBest.length; i++) assert.ok(rarityBest[i - 1].rarityId > rarityBest[i].rarityId)
+assert.doesNotMatch(JSON.stringify(rarityBest), bad)
+assert.deepEqual(strongestByRarity(null), [])
+
 // Invalid, empty or insufficient data: no summary, static copy, no numbers.
 const insufficient = structuredClone(global)
 Object.values(insufficient.characters).forEach(stats => { stats.sample_sufficient = false })
 for (const data of [null, { ...global, updated_at: null }, insufficient, { ...global, characters: {}, tiers: {} }]) {
   assert.equal(tierSummary(data, "global"), null)
+  assert.deepEqual(tierTopPickups(data === global ? null : data, gachi, sampleMatchups), data?.updated_at === null ? tierTopPickups(data, gachi, sampleMatchups) : [])
+  assert.deepEqual(strongestByRarity(data?.updated_at === null ? null : data), [])
   const copy = tierCopy(data, Date.parse(global.updated_at + "Z"))
   assert.equal(copy.description, searchCopy.tier.description)
   assert.doesNotMatch(copy.description, /\d+\.\d%/)

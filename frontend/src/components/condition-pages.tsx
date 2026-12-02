@@ -244,7 +244,7 @@ export function ConditionDetailView({ data }: { data: ConditionPageData }) {
     )}
     {data.related.length > 0 && <section className="space-y-3"><h2 className="font-bold text-lg flex items-center gap-2"><MapPin aria-hidden="true" className="w-5 h-5 text-cyan-400" />{data.entry.kind === "modes" ? "マップ別ランキング" : "モード別ランキング"}</h2><EntryLinks entries={data.related} /></section>}
     <nav aria-label="関連ツール" className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold text-primary">
-      <Link href="/tier" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:underline">Tier表</Link>
+      <Link href="/tier" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:underline">最強キャラランキング（Tier表）</Link>
       <Link href="/companion" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:underline">BAN・ピックツール</Link>
     </nav>
     <FaqSection id="faq-condition" items={conditionFaq(data)} />

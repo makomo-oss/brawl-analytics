@@ -31,7 +31,7 @@ export function brawlersDirectoryFaq(totalCount: number): FaqItem[] {
     {
       question: "レア度別や勝率順でキャラを比較できますか？",
       answer: "はい。レア度フィルター（ウルトラレジェンド・レジェンド・ウルトラレア等）と並び替え（五十音順・勝率が高い順・使用率が高い順・レア度順）を組み合わせて、全体またはガチバトル（エリート以上）の成績を比較できます。",
-      links: [{ href: "/tier", label: "総合Tier表を見る" }],
+      links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }],
     },
     {
       question: "キャラごとの対策やおすすめマップはどこで確認できますか？",
@@ -116,7 +116,7 @@ export function conditionFaq(data: ConditionPageData): FaqItem[] {
   items.push({
     question: `${label}のランキングはどのように集計していますか？`,
     answer: `Brawl Stars公式APIの直近${windowDays}日の対戦記録から、勝率と使用率を組み合わせたTierスコア順に並べています。全体とガチバトル（エリート以上）は混ぜずに別々で集計し、1日2回更新しています。`,
-    links: [{ href: "/about", label: "集計方法を見る" }, { href: "/tier", label: "総合Tier表" }],
+    links: [{ href: "/about", label: "集計方法を見る" }, { href: "/tier", label: "最強キャラランキング（Tier表）" }],
   })
   return items
 }
@@ -129,7 +129,7 @@ export function brawlerFaq(data: BrawlerPageData): FaqItem[] {
     const cohort = data.cohorts[type]
     const stats = cohort.stats!
     const rank = Number.isFinite(stats.rank_position) ? `（${stats.rank_position}位）` : ""
-    items.push({ question: `${name}は強いですか？`, answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。`, links: [{ href: "/tier", label: "Tier表を見る" }] })
+    items.push({ question: `${name}は強いですか？`, answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。`, links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }] })
     if (type === "global" && data.cohorts.gachi.stats?.sample_sufficient === true && data.cohorts.gachi.tier !== "N/A") {
       const gachi = data.cohorts.gachi
       const gStats = gachi.stats!

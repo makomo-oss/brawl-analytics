@@ -4,13 +4,28 @@
 import type { TierListData } from "./tier-data"
 import type { BrawlerPageData, Cohort } from "./brawler-page-data"
 import type { ConditionPageData } from "./condition-pages"
-import { getBrawlerInfo } from "./brawlers"
+import type { InitialMatchups } from "./matchup-preview"
+import { getBrawlerInfo, getBrawlerRarity } from "./brawlers"
+import { rarityLabelById, rarityNames } from "./brawler-directory"
 import { brawlerSlug } from "./brawler-paths"
 import { jstDate, type JstDate } from "./dates"
 
 export const COHORT_LABEL: Record<Cohort, string> = { global: "全体", gachi: "ガチバトル（エリート以上）" }
 
 export interface RankedRow { id: string; name: string; slug: string; tier: string; rank: number; winRate: number; useRate: number; matches: number }
+export interface PickupMatchup { name: string; slug: string; winRate: number }
+export interface TierPickup extends RankedRow {
+  imageUrl: string
+  gachiTier: string | null
+  gachiWinRate: number | null
+  favorable: PickupMatchup[]
+  counters: PickupMatchup[]
+}
+export interface RarityStrongest {
+  rarityId: number
+  rarityLabel: string
+  brawler: RankedRow & { imageUrl: string }
+}
 export interface ContentSummary { date: JstDate; text: string }
 export interface TierSummary extends ContentSummary { cohort: Cohort; windowDays: number; analyzedMatches: number; top: RankedRow[] }
 
@@ -42,6 +57,60 @@ export function tierSummary(data: TierListData | null | undefined, cohort: Cohor
   const text = `${date.long}時点（直近${windowDays}日・${count(analyzedMatches)}件のプレイヤー戦績）の${scopeLabel || COHORT_LABEL[cohort]}Tierスコア1位は${first.name}（Tier ${first.tier}・勝率${pct(first.winRate)}）、2位は${second.name}（Tier ${second.tier}・勝率${pct(second.winRate)}）、3位は${third.name}（Tier ${third.tier}・勝率${pct(third.winRate)}）です。`
     + (best.id !== first.id ? `集計対象のうち勝率が最も高いのは${best.name}（${pct(best.winRate)}）です。` : "")
   return { date, text, cohort, windowDays, analyzedMatches, top: rows.slice(0, 10) }
+}
+
+// Data-driven Top 5 strongest-brawler breakdowns for /tier using only validated
+// aggregate rows and preloaded matchup previews (never invented commentary).
+export function tierTopPickups(
+  globalData: TierListData | null | undefined,
+  gachiData?: TierListData | null,
+  matchups?: InitialMatchups | null,
+  limit = 5,
+): TierPickup[] {
+  const rows = rankedRows(globalData).slice(0, limit)
+  if (!rows.length) return []
+  const gachiRows = new Map(rankedRows(gachiData).map(row => [row.id, row]))
+  const toPairs = (list: { brawler: string; win_rate: number; matches: number }[] | undefined): PickupMatchup[] => {
+    if (!Array.isArray(list)) return []
+    return list.flatMap(item => {
+      if (!item?.brawler || !finite(item.win_rate)) return []
+      const info = getBrawlerInfo(item.brawler)
+      if (!info.nameJa || info.nameJa === "Unknown") return []
+      return [{ name: info.nameJa, slug: brawlerSlug(item.brawler), winRate: item.win_rate }]
+    }).slice(0, 2)
+  }
+  return rows.map(row => {
+    const info = getBrawlerInfo(row.id)
+    const gachi = gachiRows.get(row.id)
+    const preview = matchups?.global?.[row.id]
+    return {
+      ...row,
+      imageUrl: info.imageUrl,
+      gachiTier: gachi?.tier ?? null,
+      gachiWinRate: gachi ? gachi.winRate : null,
+      favorable: toPairs(preview?.kamo),
+      counters: toPairs(preview?.tenteki),
+    }
+  })
+}
+
+// Strongest sample-sufficient brawler per rarity, ordered from highest rarity.
+export function strongestByRarity(data: TierListData | null | undefined): RarityStrongest[] {
+  const rows = rankedRows(data)
+  if (!rows.length) return []
+  const bestByRarity = new Map<number, RankedRow>()
+  for (const row of rows) {
+    const rarity = getBrawlerRarity(row.id)
+    if (!rarity || !Object.hasOwn(rarityNames, rarity.id)) continue
+    if (!bestByRarity.has(rarity.id)) bestByRarity.set(rarity.id, row)
+  }
+  return [...bestByRarity.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([rarityId, row]) => ({
+      rarityId,
+      rarityLabel: rarityLabelById(rarityId),
+      brawler: { ...row, imageUrl: getBrawlerInfo(row.id).imageUrl },
+    }))
 }
 
 // The cohort a character summary describes: global when it has a judged

@@ -218,7 +218,7 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
         <Link href="/modes" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:underline">モード別ランキング</Link>
         <Link href="/maps" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:underline">マップ別ランキング</Link>
         <Link href="/tier" className="inline-flex items-center gap-2 min-h-10 sm:min-h-0 py-1 text-sm font-bold text-primary hover:underline transition-colors">
-          <ArrowLeft aria-hidden="true" className="w-4 h-4" />Tier表に戻る
+          <ArrowLeft aria-hidden="true" className="w-4 h-4" />最強キャラランキング（Tier表）
         </Link>
       </nav>
       <FaqSection id="faq-brawlers" items={brawlersDirectoryFaq(entries.length)} />

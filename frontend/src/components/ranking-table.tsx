@@ -4,7 +4,7 @@ import type { RankedRow } from "@/lib/page-insights"
 // Compact crawlable ranking that reuses the condition-page table styling.
 export function RankingTable({ id, title, rows }: { id: string; title: string; rows: RankedRow[] }) {
   if (!rows.length) return null
-  return <section aria-labelledby={`${id}-title`} className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 min-w-0">
+  return <section id={id} aria-labelledby={`${id}-title`} className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 min-w-0">
     <h2 id={`${id}-title`} className="font-bold text-lg">{title}</h2>
     <div tabIndex={0} role="region" aria-labelledby={`${id}-title`} className="arena-table-wrap is-sticky-brawler arena-hscroll-fade mt-3"><table className="w-full text-sm"><thead><tr className="text-xs text-muted-foreground border-b border-border/50">
       {["順位", "キャラ", "Tier", "勝率", "使用率", "集計件数"].map((name, i) => <th key={name} scope="col" className={`py-3 px-2 font-medium whitespace-nowrap ${i < 2 ? "text-left" : "text-right"}`}>{name}</th>)}

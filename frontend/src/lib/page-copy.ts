@@ -26,7 +26,7 @@ export function tierCopy(data: TierListData | null | undefined, now: number, gac
   const date = jstDate(data?.updated_at)
   const fresh = date && isFresh(date.iso, now)
   const summary = tierSummary(data, "global")
-  const title = fresh ? `ブロスタ最強キャラランキング・ティア表【${date.short}最新】` : searchCopy.tier.title
+  const title = fresh ? `【ブロスタ】最強キャラランキング・ティア表【${date.short}最新】` : searchCopy.tier.title
   if (!summary) return { title, description: searchCopy.tier.description }
   const [first, second, third] = summary.top
   const gachiTop = tierSummary(gachiData, "gachi")?.top[0]

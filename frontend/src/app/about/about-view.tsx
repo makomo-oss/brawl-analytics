@@ -54,6 +54,6 @@ export default function AboutView() {
     <Section id="disclaimer" title="免責事項">
       <p className={text}>{FAN_CONTENT_NOTICE}統計は記録された対戦にもとづく参考値で、ゲームの結果を保証するものではありません。</p>
     </Section>
-    <p className="text-xs text-muted-foreground">{revised && <>最終改訂：<time dateTime={revised.iso}>{revised.long}</time> · </>}<Link href="/tier" className="text-primary hover:underline">Tier表を見る</Link></p>
+    <p className="text-xs text-muted-foreground">{revised && <>最終改訂：<time dateTime={revised.iso}>{revised.long}</time> · </>}<Link href="/tier" className="text-primary hover:underline">最強キャラランキング（Tier表）を見る</Link></p>
   </div>
 }

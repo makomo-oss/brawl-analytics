@@ -9,12 +9,15 @@ export const directorySorts = {
 export type DirectorySort = keyof typeof directorySorts
 export type DirectoryEntry = ReturnType<typeof brawlerEntries>[number]
 
-const rarityNames: Record<number, string> = {
+export const rarityNames: Record<number, string> = {
   1: "初期キャラ", 2: "レア", 3: "スーパーレア", 4: "ハイパーレア",
   5: "ウルトラレア", 6: "レジェンドレア", 7: "ウルトラレジェンドレア",
 }
+export function rarityLabelById(id: number | null | undefined, fallback = "レア度不明") {
+  return id != null && Object.hasOwn(rarityNames, id) ? rarityNames[id] : fallback
+}
 export function brawlerRarityLabel(entry: DirectoryEntry) {
-  return entry.rarity ? rarityNames[entry.rarity.id] || entry.rarity.name : "レア度不明"
+  return entry.rarity ? rarityLabelById(entry.rarity.id, entry.rarity.name) : "レア度不明"
 }
 
 export function normalizeBrawlerSearch(value: string) {

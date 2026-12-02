@@ -86,6 +86,9 @@ try {
     if (path === "/tier") {
       assert(live.includes('dateTime="2026-10-16T00:00:00.000Z"'))
       assert(live.includes("ガチバトル（エリート以上）Tier 上位5キャラ"))
+      assert(live.includes("現環境の最強キャラ TOP"))
+      assert(live.includes("レア度別の最強キャラ"))
+      assert(live.includes("#gachi-top5"))
       assert(live.includes("現環境のガチバトル（エリート以上）で最強のキャラは？"))
       assert(live.includes('href="/modes/solo-showdown"'))
       assert(live.includes('href="/modes/brawl-ball"'))

@@ -25,6 +25,7 @@ import { characterDetailUrl, initialMatchup, type InitialMatchups } from "@/lib/
 import { fetchPublicStats, getCachedPublicStats } from "@/lib/public-stats-cache";
 import { tierSummary } from "@/lib/page-insights";
 import { DataSummary } from "@/components/data-summary";
+import { isValidBrawlTagFormat } from "@/lib/brawl-tag";
 
 interface RecentSearch {
   tag: string;
@@ -210,9 +211,8 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         }
       }
 
-      // 候補が0件の場合: もし英数字3-15文字ならタグとして試行
-      const isTagLike = /^[A-Za-z0-9]{3,15}$/.test(raw);
-      if (isTagLike) {
+      // 候補が0件の場合: 有効なタグ文字種(3-15文字)に一致する場合のみタグとして試行
+      if (isValidBrawlTagFormat(raw)) {
         handleSearch(raw, `#${raw}`);
         return;
       }
@@ -493,7 +493,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
             href="/tier"
             className="text-xs font-semibold text-primary hover:text-primary/80 inline-flex items-center gap-1 min-h-11 transition-colors py-2 shrink-0"
           >
-            詳細Tier表を見る <ArrowRight className="w-3.5 h-3.5" />
+            最強キャラ・Tier表を見る <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 

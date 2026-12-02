@@ -1,7 +1,7 @@
 // Primary destinations shared by the footer, /about and /llms.txt.
 export const SITE_SECTIONS = [
   { path: "/player", label: "戦績検索", description: "プレイヤー名・タグからトロフィー、バトル履歴、キャラ・モード・マップ別の勝率を確認" },
-  { path: "/tier", label: "Tier表", description: "全体とガチバトル（エリート以上）の最強キャラランキング・ティア表" },
+  { path: "/tier", label: "最強キャラ・Tier表", description: "全体とガチバトル（エリート以上）の最強キャラランキング・ティア表" },
   { path: "/brawlers", label: "キャラ一覧", description: "キャラごとの勝率・使用率・相性・おすすめマップ" },
   { path: "/modes", label: "モード別", description: "モードごとのキャラ別勝率ランキング" },
   { path: "/maps", label: "マップ別", description: "マップごとのキャラ別勝率ランキング" },

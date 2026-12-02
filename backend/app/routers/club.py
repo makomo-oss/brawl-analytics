@@ -1,6 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+import asyncio
 import logging
+from fastapi import APIRouter, HTTPException, Query
 from app.database import get_db
+from app.services.battle_records import clean_tag as normalize_club_tag
 from app.services.brawl_api import get_club, get_club_members
 
 logger = logging.getLogger(__name__)
@@ -10,20 +12,28 @@ router = APIRouter(
     tags=["club"]
 )
 
+
+def _escape_like_pattern(value: str) -> str:
+    """Escape PostgreSQL ILIKE wildcards so user input matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("/search")
-async def search_clubs(q: str = Query(..., min_length=1)):
+async def search_clubs(q: str = Query(..., min_length=1, max_length=64)):
     """
     クラブ名でデータベース(Supabase)を前方一致・部分一致検索する
     """
+    clean_q = q.strip()
+    if not clean_q:
+        return []
     db = get_db()
     try:
-        res = db.table("clubs").select("club_tag, name, trophies, required_trophies, description, badge_id").ilike("name", f"%{q}%").order("trophies", desc=True).limit(10).execute()
+        escaped_q = _escape_like_pattern(clean_q)
+        res = db.table("clubs").select("club_tag, name, trophies, required_trophies, description, badge_id").ilike("name", f"%{escaped_q}%").order("trophies", desc=True).limit(10).execute()
         return res.data or []
     except Exception as e:
         logger.error(f"Error searching clubs: {e}")
         raise HTTPException(status_code=503, detail="クラブ検索を利用できません")
-
-import asyncio
 
 @router.get("/{club_tag}")
 async def get_club_details(club_tag: str):
@@ -33,7 +43,7 @@ async def get_club_details(club_tag: str):
     Why: クラブ情報とメンバー一覧の外部APIリクエストを asyncio.gather で並列化し、
     レイテンシを半減（500ms -> 250ms）させる。
     """
-    clean_tag = club_tag.replace("#", "")
+    clean_tag = normalize_club_tag(club_tag)
     try:
         club_info, members_info = await asyncio.gather(
             get_club(clean_tag),
@@ -61,6 +71,6 @@ async def get_club_details(club_tag: str):
         }
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"Error fetching club details for {club_tag}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        logger.exception("Error fetching club details for %s", club_tag)
+        raise HTTPException(status_code=500, detail="クラブ情報の取得中にエラーが発生しました")

@@ -5,6 +5,13 @@ on:
     - cron: '0 4 * * 1' # Every Monday at 4:00 AM UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: brawl-crawler
+  cancel-in-progress: false
+
 jobs:
   calc-matrix:
     runs-on: ubuntu-latest
@@ -43,3 +50,10 @@ jobs:
         with:
           path: .analytics-cache/history.bin
           key: analytics-history-v1-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Refresh the live Tier cache
+        env:
+          RENDER_URL: ${{ secrets.RENDER_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --show-error --silent --retry 3 -X POST "$RENDER_URL/meta/clear-cache" -H "cron-secret: $CRON_SECRET"

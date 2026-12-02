@@ -19,6 +19,7 @@ import { conditionPath } from "@/lib/condition-pages"
 import { FaqSection } from "@/components/faq-section"
 import { COMPANION_FAQ } from "@/lib/faq"
 import { isDraftCategories, type DraftCategories } from "@/lib/draft-categories"
+import { formatSignedPercentagePoints, resolveTurnPicks } from "@/lib/companion-logic"
 
 function toKatakana(str: string): string {
   return str.replace(/[\u3041-\u3096]/g, match =>
@@ -412,8 +413,10 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
     }
 
     if (phase === "pick") {
-      const allyCount = allyPicks.length
-      const enemyCount = enemyPicks.length
+      // 現在ピックを行うチーム (currentTurnTeam) の視点で味方・敵を解決する
+      const { turnAllyPicks, turnEnemyPicks } = resolveTurnPicks(currentTurnTeam, bluePicks, redPicks)
+      const allyCount = turnAllyPicks.length
+      const enemyCount = turnEnemyPicks.length
 
       // 盤面に応じた動的4軸ウェイトの決定 (合計は常に1.0)
       let W_map = 0.55
@@ -453,7 +456,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
 
         if (enemyCount > 0) {
           let totalCounterDiff = 0
-          for (const enemy of enemyPicks) {
+          for (const enemy of turnEnemyPicks) {
             const wr = getMatchupWinRate(name, enemy)
             const diff = wr - 50.0
             totalCounterDiff += diff
@@ -472,7 +475,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
 
         if (allyCount > 0) {
           let totalLift = 0
-          for (const ally of allyPicks) {
+          for (const ally of turnAllyPicks) {
             const lift = getPairSynergyLift(name, ally)
             totalLift += lift
             if (lift > bestSynergyLift) {
@@ -544,7 +547,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
     }
 
     return []
-  }, [phase, allyBans, enemyBans, bluePicks, redPicks, metaData, enemyPicks, allyPicks, selectedMode, detailsReady])
+  }, [phase, allyBans, enemyBans, bluePicks, redPicks, metaData, currentTurnTeam, selectedMode, detailsReady])
 
   // 4軸統合による高精度勝率予測計算 (詳細メトリクス付き)
   const predictionStats = useMemo(() => {
@@ -998,7 +1001,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                   <div className="space-y-1">
                     <div className="text-[10px] text-muted-foreground font-medium">対面相性優位</div>
                     <div className={`text-xs font-bold tabular-nums ${predictionStats.matchupAdvantage >= 0 ? 'text-blue-500' : 'text-red-500'}`}>
-                      {predictionStats.matchupAdvantage >= 0 ? `+${(predictionStats.matchupAdvantage * 100 / 50).toFixed(1)}%` : `${(predictionStats.matchupAdvantage * 100 / 50).toFixed(1)}%`}
+                      {formatSignedPercentagePoints(predictionStats.matchupAdvantage)}
                     </div>
                   </div>
                   <div className="space-y-1">
@@ -1026,12 +1029,18 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
             <CardHeader className="border-b bg-primary/5">
               <CardTitle className="flex items-center gap-2">
                 <Target className="w-5 h-5 text-primary" />
-                {phase === "ban" ? "おすすめ BAN" : "おすすめ Pick"}
+                {phase === "ban"
+                  ? "おすすめ BAN"
+                  : phase === "pick" && currentTurnTeam !== myTeam
+                    ? "相手の有力 Pick 候補"
+                    : "おすすめ Pick"}
               </CardTitle>
               <CardDescription>
                 {phase === "ban"
                   ? "現在のマップで脅威となるキャラクター"
-                  : "マップ適性と敵へのカウンター補正から算出"}
+                  : phase === "pick" && currentTurnTeam !== myTeam
+                    ? "相手チームの視点で有力な候補（クリックで相手ピックに登録）"
+                    : "自チーム視点のマップ適性・カウンター・味方シナジーから算出"}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex-1 pt-4 p-0">

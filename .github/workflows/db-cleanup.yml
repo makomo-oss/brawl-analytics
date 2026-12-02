@@ -5,6 +5,13 @@ on:
     - cron: '30 4 * * *' # Daily at 13:30 JST
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: brawl-db-cleanup
+  cancel-in-progress: false
+
 jobs:
   trigger-cleanup:
     runs-on: ubuntu-latest

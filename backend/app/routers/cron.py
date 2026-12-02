@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import hmac
@@ -98,10 +99,19 @@ async def trigger_cleanup(secret: str = Depends(verify_cron_secret)):
     return {"status": "completed", **result}
 
 @router.post("/api/cron/daily-calc")
-async def trigger_daily_calc(background_tasks: BackgroundTasks, secret: str = Depends(verify_cron_secret)):
+async def trigger_daily_calc(
+    background_tasks: BackgroundTasks,
+    sync: bool = True,
+    secret: str = Depends(verify_cron_secret),
+):
     """
-    統計集計起動トリガー。認証成功時、マクロマップ統計および対面相性の集計タスクをバックグラウンドで実行。
+    統計集計起動トリガー。
+    Cloud Run のリクエストベース課金でレスポンス後の CPU スロットリングを避けるため、
+    デフォルトでリクエスト内に同期実行して完了結果を返す。
     """
     from app.scripts.daily_calc import run_daily_calculation
+    if sync:
+        result = await asyncio.to_thread(run_daily_calculation)
+        return {"status": "completed", "result": result}
     background_tasks.add_task(run_daily_calculation)
     return {"status": "accepted", "message": "Daily Calculation task is now running in the background."}

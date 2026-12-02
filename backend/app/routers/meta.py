@@ -44,8 +44,6 @@ _MACRO_CACHE_GENERATION = 0
 _MACRO_PENDING = None
 _TOTAL_MATCHES_CACHE = {"count": 0, "timestamp": 0, "ttl": 3600}
 _CATEGORIES_CACHE = {"data": {}, "timestamp": 0, "ttl": 3600}
-_COUNTERS_CACHE = {"data": None, "by_char": {}, "timestamp": 0, "ttl": 3600}
-_SYNERGIES_CACHE = {"data": None, "by_char": {}, "timestamp": 0, "ttl": 3600}
 _PAIR_CONTEXT_CACHE = OrderedDict()
 _PAIR_CACHE_LOCK = Lock()
 _PAIR_PENDING = {}
@@ -66,10 +64,6 @@ def clear_meta_cache():
         _MACRO_PENDING = None
     _TOTAL_MATCHES_CACHE["count"] = 0
     _CATEGORIES_CACHE["data"] = {}
-    _COUNTERS_CACHE["data"] = None
-    _COUNTERS_CACHE["by_char"] = {}
-    _SYNERGIES_CACHE["data"] = None
-    _SYNERGIES_CACHE["by_char"] = {}
     _MODE_MAPS_CACHE.clear()
     global _PAIR_CACHE_GENERATION
     with _PAIR_CACHE_LOCK:
@@ -106,86 +100,6 @@ def _normalize_id(name: str) -> str:
     """表記ゆれ（スペース、アンダースコア、ハイフン、ドット、アンド記号）を除去した正規化キーを生成"""
     if not name: return ""
     return str(name).lower().replace(" ", "").replace("_", "").replace("-", "").replace(".", "").replace("&", "")
-
-def _get_cached_synergies(db) -> dict[str, dict[str, dict]]:
-    """dynamic_synergies テーブル（事前計算済みバッチデータ）からインメモリキャッシュへ超高速取得 (DB負荷99%削減)"""
-    now = time.time()
-    if _SYNERGIES_CACHE["data"] is not None and (now - _SYNERGIES_CACHE["timestamp"]) < _SYNERGIES_CACHE["ttl"]:
-        return _SYNERGIES_CACHE["by_char"]
-
-    # 1. dynamic_synergies テーブルから一括取得を試みる
-    try:
-        offset = 0
-        PAGE_SIZE = 1000
-        all_synergies = []
-        by_char: dict[str, dict[str, dict]] = {}
-        
-        while True:
-            res = db.table("dynamic_synergies").select("*").range(offset, offset + PAGE_SIZE - 1).execute()
-            if not res.data:
-                break
-            all_synergies.extend(res.data)
-            for row in res.data:
-                ca = _normalize_id(row.get("char_a", ""))
-                cb = _normalize_id(row.get("char_b", ""))
-                if not ca or not cb or ca == cb:
-                    continue
-                if ca not in by_char:
-                    by_char[ca] = {}
-                by_char[ca][cb] = {
-                    "win_rate": float(row["win_rate"] if row.get("win_rate") is not None else 50.0),
-                    "lift": float(row.get("lift") or 0.0),
-                    "matches": int(row.get("match_count") or 0)
-                }
-            if len(res.data) < PAGE_SIZE:
-                break
-            offset += PAGE_SIZE
-
-        _SYNERGIES_CACHE["data"] = all_synergies
-        _SYNERGIES_CACHE["by_char"] = by_char
-        _SYNERGIES_CACHE["timestamp"] = now
-        return by_char
-    except Exception:
-        logger.exception("Could not load validated synergy snapshot")
-        return {}
-
-def _get_cached_counters_for_char(db, char_a: str) -> list[dict]:
-    """dynamic_counters をインメモリキャッシュから超高速に取得 (DB通信をゼロに)"""
-    now = time.time()
-    if _COUNTERS_CACHE["data"] is not None and (now - _COUNTERS_CACHE["timestamp"]) < _COUNTERS_CACHE["ttl"]:
-        return _COUNTERS_CACHE["by_char"].get(char_a.lower(), [])
-        
-    try:
-        offset = 0
-        PAGE_SIZE = 1000
-        all_counters = []
-        by_char = {}
-        while True:
-            res = db.table("dynamic_counters").select("*").range(offset, offset + PAGE_SIZE - 1).execute()
-            if not res.data:
-                break
-            all_counters.extend(res.data)
-            for row in res.data:
-                ca = str(row.get("char_a", "")).lower()
-                if ca not in by_char:
-                    by_char[ca] = []
-                by_char[ca].append(row)
-            if len(res.data) < PAGE_SIZE:
-                break
-            offset += PAGE_SIZE
-            
-        _COUNTERS_CACHE["data"] = all_counters
-        _COUNTERS_CACHE["by_char"] = by_char
-        _COUNTERS_CACHE["timestamp"] = now
-        return by_char.get(char_a.lower(), [])
-    except Exception as e:
-        if _COUNTERS_CACHE["data"] is not None:
-            return _COUNTERS_CACHE["by_char"].get(char_a.lower(), [])
-        try:
-            res = db.table("dynamic_counters").select("*").eq("char_a", char_a.lower()).execute()
-            return res.data or []
-        except:
-            return []
 
 def _get_cached_macro_data(db) -> list[dict]:
     """macro_map_stats をインメモリキャッシュから超高速に取得 (DB通信を99%削減)"""
@@ -224,12 +138,13 @@ def _get_cached_macro_data(db) -> list[dict]:
         pending.set_result(data)
         return data
     except Exception as e:
+        logger.exception("Failed to load macro_map_stats")
         with _MACRO_CACHE_LOCK:
             fallback = _MACRO_CACHE["data"]
         if fallback is not None:
             pending.set_result(fallback)
             return fallback
-        error = HTTPException(status_code=500, detail=f"Database error: {e}")
+        error = HTTPException(status_code=500, detail="統計データの読み込みに失敗しました。時間をおいて再試行してください。")
         pending.set_exception(error)
         raise error from e
     finally:

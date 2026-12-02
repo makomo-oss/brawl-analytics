@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 from app.database import get_db
 from app.services.player_profiles import profile_record
-from app.services.battle_records import (deduplicate_battle_records, parse_battlelog,
+from app.services.battle_records import (clean_tag as normalize_tag,
+                                         deduplicate_battle_records, parse_battlelog,
                                          ranked_encountered_tags)
 from app.services.brawl_api import get_player_battlelog, get_player, get_club_members, get_club
 
@@ -39,7 +40,18 @@ async def upsert_batches(db, table: str, records: list[dict], batch_size: int):
                 await asyncio.sleep(0.5 * 2 ** attempt)
 
 def _normalize_tag(value) -> str:
-    return str(value or "").replace("#", "").upper().strip()
+    return normalize_tag(value)
+
+
+def deduplicate_records(records: list[dict], key_field: str) -> list[dict]:
+    """Keep one record per primary key within a single PostgreSQL ON CONFLICT batch."""
+    unique: dict[str, dict] = {}
+    for record in records:
+        key = _normalize_tag(record.get(key_field))
+        if not key:
+            continue
+        unique[key] = record
+    return list(unique.values())
 
 
 def select_anchor_tags(db) -> set[str]:
@@ -89,9 +101,9 @@ def raw_history_count(db) -> int | None:
 def select_encountered_tags(db, tags: set[str], limit: int = DISCOVERED_LIMIT,
                             ranked_tags: set[str] | None = None) -> list[str]:
     """Prioritize Elite+ and players encountered in Ranked, retaining exploration."""
-    candidates = list(tags)
+    candidates = list({_normalize_tag(tag) for tag in (tags or set()) if _normalize_tag(tag)})
     random.shuffle(candidates)
-    ranked_tags = ranked_tags or set()
+    ranked_tags = {_normalize_tag(tag) for tag in (ranked_tags or set()) if _normalize_tag(tag)}
 
     # Inspect a bounded random pool so large clubs do not create unbounded DB work.
     pool = ([tag for tag in candidates if tag in ranked_tags] +
@@ -102,7 +114,7 @@ def select_encountered_tags(db, tags: set[str], limit: int = DISCOVERED_LIMIT,
             response = (db.table("players")
                         .select("player_tag,rank:unlocked_characters->>ranked_rank,status:unlocked_characters->>profile_status")
                         .in_("player_tag", pool[offset:offset + 100]).execute())
-            known.update({row["player_tag"]: row for row in (response.data or [])})
+            known.update({_normalize_tag(row["player_tag"]): row for row in (response.data or [])})
     except Exception as exc:
         logger.warning("Could not prioritize discovered players: %s", exc)
         return candidates[:limit]
@@ -147,7 +159,11 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
     # Rotate verified Elite+ players without sweeping every saved profile.
     base_player_tags = await asyncio.to_thread(select_anchor_tags, db)
     elite_refresh_tags = await asyncio.to_thread(select_elite_refresh_tags, db, base_player_tags)
-    seed_tags = base_player_tags | set(elite_refresh_tags)
+    seed_tags = {
+        _normalize_tag(tag)
+        for tag in (set(base_player_tags) | set(elite_refresh_tags))
+        if _normalize_tag(tag)
+    }
     logger.info("Crawler seeds: anchors=%s, Elite+ refresh=%s", len(base_player_tags),
                 len(elite_refresh_tags))
     
@@ -158,7 +174,9 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
     found_clubs = set()
 
     async def fetch_player_and_matches(tag: str):
-        clean_tag = tag.replace("#", "").upper()
+        clean_tag = _normalize_tag(tag)
+        if not clean_tag:
+            return None, [], None, set(), set()
         
         async with semaphore:
             try:
@@ -167,7 +185,8 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
                 
                 player_data = profile_record(clean_tag, player_info, include_brawlers=False)
 
-                club_tag = (player_info.get("club") or {}).get("tag")
+                raw_club_tag = (player_info.get("club") or {}).get("tag")
+                club_tag = _normalize_tag(raw_club_tag) or None
                 
                 # 2. バトルログの取得。ダッシュボード同期と同じ変換規則を使う。
                 battle_log_data = []
@@ -214,10 +233,15 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
     clubs_to_crawl = list(found_clubs)[:10]
     
     async def fetch_club_details_task(ctag):
+        normalized_ctag = _normalize_tag(ctag)
+        if not normalized_ctag:
+            return None, []
         async with semaphore:
             try:
-                c_details = await get_club(ctag)
-                clean_ctag = ctag.replace("#", "")
+                c_details = await get_club(normalized_ctag)
+                clean_ctag = _normalize_tag(c_details.get("tag") or normalized_ctag)
+                if not clean_ctag:
+                    return None, []
                 club_record = {
                     "club_tag": clean_ctag,
                     "name": c_details.get("name", "Unknown"),
@@ -227,11 +251,11 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
                     "badge_id": c_details.get("badgeId", 0),
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }
-                c_data = await get_club_members(ctag)
+                c_data = await get_club_members(clean_ctag)
                 members = [m.get("tag") for m in c_data.get("items", []) if m.get("tag")]
                 return club_record, members
             except Exception as e:
-                logger.warning(f"Failed to fetch club {ctag}: {e}")
+                logger.warning(f"Failed to fetch club {normalized_ctag}: {e}")
                 return None, []
                 
     if clubs_to_crawl:
@@ -243,13 +267,14 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
                 upsert_clubs.append(club_rec)
             for m in members:
                 if m:
-                    m_clean = m.replace("%23", "#").replace("#", "").upper()
-                    if m_clean not in seed_tags:
+                    m_clean = _normalize_tag(m)
+                    if m_clean and m_clean not in seed_tags:
                         new_player_tags.add(m_clean)
                         
     # バトルで遭遇したプレイヤーも新規取得リストに加える（クラブ抽出と並行）
-    for m_clean in encountered_in_battles:
-        if m_clean not in seed_tags:
+    for m_raw in encountered_in_battles:
+        m_clean = _normalize_tag(m_raw)
+        if m_clean and m_clean not in seed_tags:
             new_player_tags.add(m_clean)
                     
     # フェーズ3: 対戦相手・クラブメンバーを取得（登録済みの再取得も許可）
@@ -268,8 +293,10 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
                 upsert_matches.extend(m_data)
         del new_results
 
-    # Different discovery paths can return the same player's log. Postgres rejects
-    # duplicate match_id values inside one ON CONFLICT upsert with SQLSTATE 21000.
+    # Different discovery paths can return the same player, club, or match.
+    # Postgres rejects duplicate primary keys inside one ON CONFLICT upsert with SQLSTATE 21000.
+    upsert_players = deduplicate_records(upsert_players, "player_tag")
+    upsert_clubs = deduplicate_records(upsert_clubs, "club_tag")
     upsert_matches = deduplicate_battle_records(upsert_matches)
 
     if not upsert_players:

@@ -23,6 +23,7 @@ import PlayerAnalysis from "./player-analysis"
 import PlayerAutoSync from "./player-auto-sync"
 import { brawlerPath } from "@/lib/brawler-paths"
 import { playerBrawlerSorts, sortPlayerBrawlers, type PlayerBrawlerSort } from "@/lib/player-brawler-sort"
+import { isValidBrawlTagFormat, normalizeBrawlTag } from "@/lib/brawl-tag"
 
 function formatBattleTime(timeStr: string) {
   if (!timeStr) return "";
@@ -152,6 +153,14 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
 
   const clubCacheRef = useRef<Record<string, any>>({})
+  const activeSyncAbortRef = useRef<AbortController | null>(null)
+  const activeSyncSeqRef = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      activeSyncAbortRef.current?.abort()
+    }
+  }, [])
 
   // 外部クリックでサジェストを閉じる
   useEffect(() => {
@@ -202,7 +211,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           setShowSuggestions(false)
         }
       } finally {
-        setIsSearching(false)
+        if (!controller.signal.aborted) {
+          setIsSearching(false)
+        }
       }
     }, 120)
 
@@ -249,7 +260,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           setShowClubSuggestions(false)
         }
       } finally {
-        setIsSearchingClub(false)
+        if (!controller.signal.aborted) {
+          setIsSearchingClub(false)
+        }
       }
     }, 120)
 
@@ -276,52 +289,83 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   const handleSync = async (overrideTag?: string) => {
     const rawInput = (overrideTag || playerTag || "").trim()
     if (!rawInput) return
-    
+
+    activeSyncAbortRef.current?.abort()
+    const controller = new AbortController()
+    activeSyncAbortRef.current = controller
+    const reqId = ++activeSyncSeqRef.current
+    const isCurrent = () => reqId === activeSyncSeqRef.current && !controller.signal.aborted
+
     setShowSuggestions(false)
     setSuggestions([])
     setErrorMsg(null)
     setClubData(null)
-    
+    setLoadingClub(false)
+
     try {
       let finalTag = rawInput
       const cleanInput = rawInput.replace(/^#+/, "").trim()
-      const isTagFormat = /^[A-Za-z0-9]{3,15}$/.test(cleanInput)
-      
-      if (!isTagFormat && !overrideTag && !rawInput.startsWith("#")) {
-        // 名前入力の場合は事前検索
+
+      if (!overrideTag && !rawInput.startsWith("#")) {
+        // '#' 始まりでない入力は英数字名を含め先に名前検索 API を照会する
+        setLoading(true)
+        let searchSucceeded = false
         try {
-          const searchRes = await fetch(`${API_URL}/player/search?q=${encodeURIComponent(rawInput)}`)
+          const searchRes = await fetch(`${API_URL}/player/search?q=${encodeURIComponent(rawInput)}`, {
+            signal: controller.signal
+          })
+          if (!isCurrent()) return
           if (searchRes.ok) {
+            searchSucceeded = true
             const results = await searchRes.json()
+            if (!isCurrent()) return
             if (Array.isArray(results) && results.length > 0) {
               if (results.length === 1) {
                 const pTag = results[0].player_tag || results[0].tag
-                const formattedTag = `#${pTag.replace(/^#+/, "")}`
+                const formattedTag = `#${normalizeBrawlTag(String(pTag))}`
                 finalTag = formattedTag
                 setPlayerTag(formattedTag)
               } else {
                 // 複数件ヒットした場合は候補モーダルを開いてユーザーに選択してもらう
                 setCandidates(results)
                 setCandidateModalOpen(true)
-                setLoading(false)
                 return
               }
+            } else if (isValidBrawlTagFormat(cleanInput)) {
+              // 0件かつ有効なタグ文字種に一致する場合のみタグ検索へフォールバック
+              const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
+              finalTag = formattedTag
+              setPlayerTag(formattedTag)
             } else {
               setErrorMsg(`「${rawInput}」に一致するプレイヤーが見つかりませんでした。プレイヤータグ（例: #V99J0CCV8）をお試しください。`)
-              setLoading(false)
               return
             }
           }
-        } catch {
-          // 検索に失敗した場合はそのまま入力タグで試行
+        } catch (searchError: unknown) {
+          if ((searchError instanceof Error && searchError.name === "AbortError") || !isCurrent()) return
+        }
+
+        if (!searchSucceeded) {
+          if (isValidBrawlTagFormat(cleanInput)) {
+            const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
+            finalTag = formattedTag
+            setPlayerTag(formattedTag)
+          } else {
+            setErrorMsg(`「${rawInput}」の検索に失敗しました。時間をおいて再試行するか、プレイヤータグ（例: #V99J0CCV8）をお試しください。`)
+            return
+          }
         }
       } else {
-        const formattedTag = `#${cleanInput}`
+        const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
         finalTag = formattedTag
         setPlayerTag(formattedTag)
       }
 
-      const cacheKey = finalTag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0")
+      const cacheKey = normalizeBrawlTag(finalTag)
+      if (!cacheKey) {
+        setErrorMsg("有効なプレイヤータグを入力してください。")
+        return
+      }
       setPlayerTag(`#${cacheKey}`)
       const cached = dashboardCacheRef.current[cacheKey]
       if (cached) {
@@ -333,18 +377,23 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
         setData(null)
       }
 
-      const res = await fetch(`${API_URL}/player/${encodeURIComponent(cacheKey)}/dashboard`)
+      const res = await fetch(`${API_URL}/player/${encodeURIComponent(cacheKey)}/dashboard`, {
+        signal: controller.signal
+      })
+      if (!isCurrent()) return
       if (!res.ok) {
         if (res.status === 404) {
           setErrorMsg("そのプレイヤーIDは存在しません。")
         } else {
           const error: unknown = await res.json().catch(() => null)
+          if (!isCurrent()) return
           const detail = error && typeof error === "object" && "detail" in error ? error.detail : null
           setErrorMsg(typeof detail === "string" ? detail : "データの取得に失敗しました。")
         }
         return
       }
       const result = await res.json() as DashboardData & { error?: string }
+      if (!isCurrent()) return
       if (result.error) {
         setErrorMsg(result.error)
         return
@@ -361,7 +410,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               const targetTag = `#${cacheKey}`
               let updated = false
               const next = parsed.map((entry: { tag?: string; name?: string }) => {
-                if (typeof entry?.tag === "string" && entry.tag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0") === cacheKey && entry.name !== result.profile?.name) {
+                if (typeof entry?.tag === "string" && normalizeBrawlTag(entry.tag) === cacheKey && entry.name !== result.profile?.name) {
                   updated = true
                   return { ...entry, tag: targetTag, name: result.profile!.name }
                 }
@@ -378,53 +427,88 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
       if (window.location.pathname === "/player") {
         window.history.replaceState(window.history.state, '', `/player?tag=${encodeURIComponent(cacheKey)}`)
       }
-    } catch (error) {
+    } catch (error: unknown) {
+      if ((error instanceof Error && error.name === "AbortError") || !isCurrent()) return
       console.error("Fetch error", error)
       setErrorMsg("ネットワークエラーが発生しました。")
     } finally {
-      setLoading(false)
+      if (reqId === activeSyncSeqRef.current) {
+        setLoading(false)
+      }
     }
   }
 
   const handleSyncClub = async (overrideTag?: string) => {
     const rawInput = (overrideTag || clubInput || "").trim()
     if (!rawInput) return
-    
+
+    activeSyncAbortRef.current?.abort()
+    const controller = new AbortController()
+    activeSyncAbortRef.current = controller
+    const reqId = ++activeSyncSeqRef.current
+    const isCurrent = () => reqId === activeSyncSeqRef.current && !controller.signal.aborted
+
     setShowClubSuggestions(false)
     setClubSuggestions([])
     setErrorMsg(null)
     setData(null)
-    
+    setLoading(false)
+
     try {
       let finalTag = rawInput
       const cleanInput = rawInput.replace(/^#+/, "").trim()
-      const isTagFormat = /^[A-Za-z0-9]{3,15}$/.test(cleanInput)
-      
-      if (!isTagFormat && !overrideTag) {
+
+      if (!overrideTag && !rawInput.startsWith("#")) {
+        setLoadingClub(true)
+        let searchSucceeded = false
         try {
-          const searchRes = await fetch(`${API_URL}/club/search?q=${encodeURIComponent(rawInput)}`)
+          const searchRes = await fetch(`${API_URL}/club/search?q=${encodeURIComponent(rawInput)}`, {
+            signal: controller.signal
+          })
+          if (!isCurrent()) return
           if (searchRes.ok) {
+            searchSucceeded = true
             const results = await searchRes.json()
+            if (!isCurrent()) return
             if (Array.isArray(results) && results.length > 0 && results[0]?.club_tag) {
-              const formattedTag = `#${results[0].club_tag.replace(/^#+/, "")}`
+              const formattedTag = `#${normalizeBrawlTag(String(results[0].club_tag))}`
+              finalTag = formattedTag
+              setClubInput(formattedTag)
+            } else if (isValidBrawlTagFormat(cleanInput)) {
+              const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
               finalTag = formattedTag
               setClubInput(formattedTag)
             } else {
               setErrorMsg(`「${rawInput}」に一致するクラブが見つかりませんでした。クラブタグ（例: #2YRPU8RVV）をお試しください。`)
-              setLoadingClub(false)
               return
             }
           }
-        } catch {
-          // 検索失敗時はそのまま試行
+        } catch (searchError: unknown) {
+          if ((searchError instanceof Error && searchError.name === "AbortError") || !isCurrent()) return
+        }
+
+        if (!searchSucceeded) {
+          if (isValidBrawlTagFormat(cleanInput)) {
+            const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
+            finalTag = formattedTag
+            setClubInput(formattedTag)
+          } else {
+            setErrorMsg(`「${rawInput}」のクラブ検索に失敗しました。時間をおいて再試行するか、クラブタグ（例: #2YRPU8RVV）をお試しください。`)
+            return
+          }
         }
       } else {
-        const formattedTag = `#${cleanInput}`
+        const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
         finalTag = formattedTag
         setClubInput(formattedTag)
       }
 
-      const cacheKey = finalTag.replace(/^#+/, "").toUpperCase()
+      const cacheKey = normalizeBrawlTag(finalTag)
+      if (!cacheKey) {
+        setErrorMsg("有効なクラブタグを入力してください。")
+        return
+      }
+      setClubInput(`#${cacheKey}`)
       const cached = clubCacheRef.current[cacheKey]
       if (cached) {
         setClubData(cached)
@@ -434,7 +518,10 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
         setClubData(null)
       }
 
-      const res = await fetch(`${API_URL}/club/${encodeURIComponent(cacheKey)}`)
+      const res = await fetch(`${API_URL}/club/${encodeURIComponent(cacheKey)}`, {
+        signal: controller.signal
+      })
+      if (!isCurrent()) return
       if (!res.ok) {
         if (res.status === 404) {
           setErrorMsg("そのクラブは見つかりませんでした。")
@@ -444,13 +531,17 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
         return
       }
       const result = await res.json()
+      if (!isCurrent()) return
       clubCacheRef.current[cacheKey] = result
       setClubData(result)
-    } catch (error) {
+    } catch (error: unknown) {
+      if ((error instanceof Error && error.name === "AbortError") || !isCurrent()) return
       console.error("Fetch club error", error)
       setErrorMsg("ネットワークエラーが発生しました。")
     } finally {
-      setLoadingClub(false)
+      if (reqId === activeSyncSeqRef.current) {
+        setLoadingClub(false)
+      }
     }
   }
 

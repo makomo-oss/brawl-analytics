@@ -5,6 +5,7 @@ import { RefreshCw, Clock3, Info } from "lucide-react"
 import { API_URL } from "@/lib/config"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { normalizeBrawlTag } from "@/lib/brawl-tag"
 
 interface SyncState {
   enabled: boolean; interval_minutes: number; last_sync_at: string | null
@@ -15,17 +16,32 @@ const timestamp = (value: string) => new Intl.DateTimeFormat("ja-JP", { timeZone
 const tokenKey = (tag: string) => `brawl:auto-sync:${tag}`
 const SYNC_STATE_TTL_MS = 30_000
 const syncStateCache = new Map<string, { state: SyncState; savedAt: number }>()
+const memoryTokens = new Map<string, string>()
 function getFreshCachedSync(tag: string): SyncState | null {
   const cached = syncStateCache.get(tag)
   return cached && Date.now() - cached.savedAt < SYNC_STATE_TTL_MS ? cached.state : null
 }
 function readToken(tag: string) {
-  const value = localStorage.getItem(tokenKey(tag))
-  return value && /^[a-f0-9]{64}$/.test(value) ? value : null
+  try {
+    const value = localStorage.getItem(tokenKey(tag))
+    if (value && /^[a-f0-9]{64}$/.test(value)) return value
+  } catch {
+    // Ignore storage access errors in restricted/private environments.
+  }
+  const fallback = memoryTokens.get(tag)
+  return fallback && /^[a-f0-9]{64}$/.test(fallback) ? fallback : null
+}
+function writeToken(tag: string, token: string) {
+  memoryTokens.set(tag, token)
+  try {
+    localStorage.setItem(tokenKey(tag), token)
+  } catch {
+    // Keep token in memory for this session if storage writes are blocked.
+  }
 }
 
 export default function PlayerAutoSync({ playerTag, onCollected }: { playerTag: string; onCollected: () => void }) {
-  const tag = playerTag.replace(/^#+/, "").toUpperCase()
+  const tag = normalizeBrawlTag(playerTag)
   const [state, setState] = useState<SyncState | null>(() => getFreshCachedSync(tag))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -80,7 +96,7 @@ export default function PlayerAutoSync({ playerTag, onCollected }: { playerTag: 
       let token = readToken(tag)
       if (!token) {
         token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")
-        localStorage.setItem(tokenKey(tag), token)
+        writeToken(tag, token)
       }
       const response = await fetch(`${API_URL}/player/${encodeURIComponent(tag)}/auto-sync`, {
         method: "PUT", headers: { "Content-Type": "application/json", "auto-sync-token": token },

@@ -482,9 +482,9 @@ def test_elite_refresh_skips_recent_or_anchor_players():
 
     db = Mock()
     db.rpc.return_value.execute.return_value.data = ["ANCHOR", "#old_elite", "OLD_ELITE", ""]
-    assert select_elite_refresh_tags(db, {"#anchor"}) == ["OLD_ELITE"]
+    assert select_elite_refresh_tags(db, {"#anchor"}) == ["0LD_ELITE"]
     db.rpc.assert_called_once_with("select_crawler_elite_refresh_tags", {
-        "p_excluded": ["ANCHOR"],
+        "p_excluded": ["ANCH0R"],
         "p_limit": 50,
     })
 
@@ -496,12 +496,12 @@ def test_encountered_targets_include_high_rank_and_new_players(monkeypatch):
     db = Mock()
     db.table.return_value.select.return_value.in_.return_value.execute.return_value.data = [
         {"player_tag": "HIGH", "rank": "19", "status": "verified"},
-        {"player_tag": "LOW", "rank": "10", "status": "verified"},
+        {"player_tag": "L0W", "rank": "10", "status": "verified"},
         {"player_tag": "BAD", "rank": "0", "status": "not_found"},
     ]
     monkeypatch.setattr(crawler_task.random, "shuffle", lambda candidates: None)
     assert crawler_task.select_encountered_tags(db, {"HIGH", "LOW", "BAD", "NEW"}, limit=3) == [
-        "HIGH", "NEW", "LOW"
+        "HIGH", "NEW", "L0W"
     ]
 
 

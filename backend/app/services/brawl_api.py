@@ -49,16 +49,30 @@ class BrawlBattlelogNotFound(BrawlAPIError):
     """The upstream battlelog is unavailable for this tag."""
 
 
+_MAX_RETRY_AFTER_SECONDS = 300.0
+
+
 def _retry_delay(header: str | None) -> float:
-    if header and header.isascii() and header.isdecimal() and len(header) <= 10:
-        return max(1, int(header))
-    if header:
+    raw = header.strip() if header else ""
+    if raw and raw.isascii() and raw.isdecimal() and len(raw) <= 10:
+        return float(min(_MAX_RETRY_AFTER_SECONDS, max(1, int(raw))))
+    if raw:
         try:
-            retry_at = parsedate_to_datetime(header).replace(tzinfo=timezone.utc)
-            return max(1, (retry_at - datetime.now(timezone.utc)).total_seconds())
+            retry_at = parsedate_to_datetime(raw)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            else:
+                retry_at = retry_at.astimezone(timezone.utc)
+            delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+            return float(min(_MAX_RETRY_AFTER_SECONDS, max(1.0, delay)))
         except (TypeError, ValueError, OverflowError):
             pass
-    return 30
+    return 30.0
+
+
+def is_rate_limited() -> bool:
+    """Return True while the shared upstream client is in a 429 cooldown window."""
+    return time.monotonic() < _rate_limited_until
 
 
 async def _get_url(url: str, resource_label: str, not_found_kind: str | None = None):

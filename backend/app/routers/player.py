@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query, Header
 from pydantic import BaseModel, StrictBool
-from app.services.brawl_api import BrawlAPIError, BrawlAPIRateLimited, BrawlBattlelogNotFound, get_player_battlelog, get_player
+from app.services.brawl_api import BrawlAPIError, BrawlAPIRateLimited, BrawlBattlelogNotFound, get_player_battlelog, get_player, is_rate_limited
 from app.database import get_db
 from app.services.player_profiles import profile_record
 from app.services.battle_records import clean_tag as normalize_player_tag, parse_battlelog
@@ -8,6 +8,8 @@ from app.services.player_analysis import get_saved_player_analysis, invalidate_p
 import logging
 import asyncio
 import json
+import time
+from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -49,11 +51,67 @@ async def update_auto_sync(player_tag: str, setting: AutoSyncSetting,
         logger.exception("Could not update auto-sync settings")
         raise HTTPException(status_code=503, detail="自動同期の設定を保存できませんでした。")
 
-import time
-
 # --- Player Enrichment Cache Layer (tag -> ({icon_id, highest_ranked_rank}, timestamp)) ---
-_PLAYER_SEARCH_ENRICH_CACHE: dict[str, tuple[dict, float]] = {}
+_PLAYER_SEARCH_ENRICH_CACHE: OrderedDict[str, tuple[dict, float]] = OrderedDict()
 _ENRICH_CACHE_TTL = 86400.0  # 24 hours
+_ENRICH_CACHE_MAX_SIZE = 2000
+_SEARCH_ENRICH_MAX_PER_REQUEST = 3
+_SEARCH_ENRICH_WINDOW_SECONDS = 60.0
+_SEARCH_ENRICH_MAX_PER_WINDOW = 30
+_SEARCH_ENRICH_CALL_TIMESTAMPS: deque[float] = deque()
+
+
+def _escape_like_pattern(value: str) -> str:
+    """Escape PostgreSQL ILIKE wildcards so user input matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _get_enrich_cache(tag: str, now: float | None = None) -> dict | None:
+    key = normalize_player_tag(tag)
+    if not key:
+        return None
+    cached = _PLAYER_SEARCH_ENRICH_CACHE.get(key)
+    if not cached:
+        return None
+    ts = time.time() if now is None else now
+    if (ts - cached[1]) >= _ENRICH_CACHE_TTL:
+        _PLAYER_SEARCH_ENRICH_CACHE.pop(key, None)
+        return None
+    if isinstance(_PLAYER_SEARCH_ENRICH_CACHE, OrderedDict):
+        _PLAYER_SEARCH_ENRICH_CACHE.move_to_end(key)
+    return cached[0]
+
+
+def _set_enrich_cache(tag: str, icon_id: int, highest_ranked_rank: int, now: float | None = None) -> None:
+    key = normalize_player_tag(tag)
+    if not key:
+        return
+    ts = time.time() if now is None else now
+    _PLAYER_SEARCH_ENRICH_CACHE[key] = (
+        {"icon_id": icon_id, "highest_ranked_rank": highest_ranked_rank},
+        ts,
+    )
+    if isinstance(_PLAYER_SEARCH_ENRICH_CACHE, OrderedDict):
+        _PLAYER_SEARCH_ENRICH_CACHE.move_to_end(key)
+    while len(_PLAYER_SEARCH_ENRICH_CACHE) > _ENRICH_CACHE_MAX_SIZE:
+        if isinstance(_PLAYER_SEARCH_ENRICH_CACHE, OrderedDict):
+            _PLAYER_SEARCH_ENRICH_CACHE.popitem(last=False)
+        else:
+            del _PLAYER_SEARCH_ENRICH_CACHE[next(iter(_PLAYER_SEARCH_ENRICH_CACHE))]
+
+
+def _acquire_search_enrich_budget(requested: int) -> int:
+    if requested <= 0 or is_rate_limited():
+        return 0
+    now = time.monotonic()
+    cutoff = now - _SEARCH_ENRICH_WINDOW_SECONDS
+    while _SEARCH_ENRICH_CALL_TIMESTAMPS and _SEARCH_ENRICH_CALL_TIMESTAMPS[0] <= cutoff:
+        _SEARCH_ENRICH_CALL_TIMESTAMPS.popleft()
+    remaining = max(0, _SEARCH_ENRICH_MAX_PER_WINDOW - len(_SEARCH_ENRICH_CALL_TIMESTAMPS))
+    allowed = min(requested, _SEARCH_ENRICH_MAX_PER_REQUEST, remaining)
+    for _ in range(allowed):
+        _SEARCH_ENRICH_CALL_TIMESTAMPS.append(now)
+    return allowed
 
 
 def _save_synced_player(db, tag: str, player_info: dict, battlelog: dict) -> int:
@@ -100,21 +158,25 @@ def _saved_dashboard(tag: str) -> dict | None:
     }
 
 @router.get("/search")
-async def search_players(q: str = Query(..., min_length=1, description="Player tag or name to search")):
+async def search_players(q: str = Query(..., min_length=1, max_length=64, description="Player tag or name to search")):
     """
     プレイヤーを名前で部分一致検索する
     クエリが '#' で始まる場合はそのままタグとして返す
     
-    Why: エンリッチキャッシュ（TTL 24h）を併用することで、
-    初検索時でもアイコン・最高ランクを高速補完し、2回目以降は 0ms（DBのみ 15ms）で即時返却する。
+    Why: エンリッチキャッシュ（上限付きLRU・TTL 24h）を併用することで、
+    初検索時でもアイコン・最高ランクを補完しつつ外部API連打とメモリ増大を防ぐ。
     """
     clean_q = q.strip()
+    if not clean_q:
+        return []
     if clean_q.startswith("#"):
         tag_val = normalize_player_tag(clean_q)
+        if not tag_val:
+            return []
         # キャッシュがあれば適用
-        cached_entry = _PLAYER_SEARCH_ENRICH_CACHE.get(tag_val)
-        icon_id = cached_entry[0].get("icon_id", 28000000) if cached_entry else 28000000
-        highest_rank = cached_entry[0].get("highest_ranked_rank", 0) if cached_entry else 0
+        cached_entry = _get_enrich_cache(tag_val)
+        icon_id = cached_entry.get("icon_id", 28000000) if cached_entry else 28000000
+        highest_rank = cached_entry.get("highest_ranked_rank", 0) if cached_entry else 0
         return [{
             "player_tag": tag_val,
             "name": f"#{tag_val}",
@@ -126,8 +188,9 @@ async def search_players(q: str = Query(..., min_length=1, description="Player t
         
     try:
         db = get_db()
+        escaped_q = _escape_like_pattern(clean_q)
         # Supabaseのilike検索（トロフィー数降順で上位10件）
-        res = db.table("players").select("player_tag, name, trophies, highest_trophies").not_.like("name", "Mock (Error:%").or_("unlocked_characters->>profile_status.is.null,unlocked_characters->>profile_status.neq.not_found").ilike("name", f"%{clean_q}%").order("trophies", desc=True).limit(10).execute()
+        res = db.table("players").select("player_tag, name, trophies, highest_trophies").not_.like("name", "Mock (Error:%").or_("unlocked_characters->>profile_status.is.null,unlocked_characters->>profile_status.neq.not_found").ilike("name", f"%{escaped_q}%").order("trophies", desc=True).limit(10).execute()
         
         players = res.data or []
         if not players:
@@ -139,19 +202,20 @@ async def search_players(q: str = Query(..., min_length=1, description="Player t
         for p in players:
             p["trophies"] = p.get("trophies") or 0
             p["highest_trophies"] = p.get("highest_trophies") or 0
-            tag = p.get("player_tag", "").upper()
+            tag = normalize_player_tag(p.get("player_tag", ""))
             
-            cached = _PLAYER_SEARCH_ENRICH_CACHE.get(tag)
-            if cached and (now - cached[1]) < _ENRICH_CACHE_TTL:
-                p["icon_id"] = cached[0].get("icon_id", 28000000)
-                p["highest_ranked_rank"] = cached[0].get("highest_ranked_rank", 0)
+            cached = _get_enrich_cache(tag, now=now)
+            if cached:
+                p["icon_id"] = cached.get("icon_id", 28000000)
+                p["highest_ranked_rank"] = cached.get("highest_ranked_rank", 0)
             else:
                 p["icon_id"] = 28000000
                 p["highest_ranked_rank"] = 0
                 missing_enrich.append(p)
 
-        # キャッシュ未登録のプレイヤーのみ、短時間タイムアウトで並列エンリッチ
-        if missing_enrich:
+        # キャッシュ未登録の上位プレイヤーのみ、件数・時間窓の上限内で並列エンリッチ
+        enrich_budget = _acquire_search_enrich_budget(len(missing_enrich))
+        if enrich_budget > 0:
             async def fetch_enrich(player_obj):
                 tag_to_fetch = player_obj.get("player_tag", "")
                 try:
@@ -162,15 +226,11 @@ async def search_players(q: str = Query(..., min_length=1, description="Player t
                     
                     player_obj["icon_id"] = icon_val
                     player_obj["highest_ranked_rank"] = rank_val
-                    
-                    _PLAYER_SEARCH_ENRICH_CACHE[tag_to_fetch.upper()] = (
-                        {"icon_id": icon_val, "highest_ranked_rank": rank_val},
-                        time.time()
-                    )
+                    _set_enrich_cache(tag_to_fetch, icon_val, rank_val)
                 except Exception as e:
                     logger.debug(f"Failed to fetch enrich info for {tag_to_fetch}: {e}")
 
-            await asyncio.gather(*(fetch_enrich(p) for p in missing_enrich), return_exceptions=True)
+            await asyncio.gather(*(fetch_enrich(p) for p in missing_enrich[:enrich_budget]), return_exceptions=True)
             
         return players
     except Exception as e:
@@ -215,10 +275,7 @@ async def sync_player(player_tag: str):
             
             saved = await asyncio.to_thread(_save_synced_player, db, clean_tag, player_info, battlelog)
 
-            _PLAYER_SEARCH_ENRICH_CACHE[clean_tag] = (
-                {"icon_id": icon_id, "highest_ranked_rank": highest_rank},
-                time.time()
-            )
+            _set_enrich_cache(clean_tag, icon_id, highest_rank)
         except Exception as db_err:
             logger.warning(f"Failed to upsert player data during sync: {db_err}")
             raise HTTPException(status_code=503, detail="Failed to save player")
@@ -313,10 +370,7 @@ async def get_dashboard(player_tag: str):
             if not missing_battlelog:
                 await asyncio.to_thread(_save_synced_player, get_db(), clean_tag, player_info, battlelog)
 
-            _PLAYER_SEARCH_ENRICH_CACHE[clean_tag] = (
-                {"icon_id": icon_id, "highest_ranked_rank": highest_ranked_rank},
-                time.time()
-            )
+            _set_enrich_cache(clean_tag, icon_id, highest_ranked_rank)
         except Exception as db_err:
             logger.exception("Failed to save player battles during dashboard sync: %s", db_err)
             raise HTTPException(status_code=503, detail="戦績データを保存できませんでした。時間をおいて再試行してください。")

@@ -58,8 +58,10 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
   const [categories, setCategories] = useState(initialCategories)
 
   // Setup State
-  const [selectedMode, setSelectedMode] = useState(initialCategories.modes[0])
-  const [selectedMap, setSelectedMap] = useState(initialCategories.mode_to_maps[initialCategories.modes[0]][0])
+  const initialMode = initialCategories.modes[0] ?? ""
+  const initialMap = (initialMode ? initialCategories.mode_to_maps?.[initialMode]?.[0] : "") ?? ""
+  const [selectedMode, setSelectedMode] = useState(initialMode)
+  const [selectedMap, setSelectedMap] = useState(initialMap)
   const [myTeam, setMyTeam] = useState<Team>("blue")
   const [firstPickTeam, setFirstPickTeam] = useState<Team>("blue")
 
@@ -116,12 +118,17 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
   const [detailsReady, setDetailsReady] = useState(false)
   const [detailsError, setDetailsError] = useState("")
   const draftRequestRef = useRef(0)
+  const activityStateRef = useRef({ phase, detailsReady, selectedMode, selectedMap })
+  useEffect(() => {
+    activityStateRef.current = { phase, detailsReady, selectedMode, selectedMap }
+  }, [phase, detailsReady, selectedMode, selectedMap])
 
   useEffect(() => {
     // Activity pauses effects while another tab is visible. Resume a pending
     // details request, or release a setup request cancelled while hidden.
-    if (phase === "setup") setLoading(false)
-    else if (!detailsReady) void retryDraftDetails()
+    const latest = activityStateRef.current
+    if (latest.phase === "setup") setLoading(false)
+    else if (!latest.detailsReady) void retryDraftDetails(latest.selectedMode, latest.selectedMap)
     return () => { ++draftRequestRef.current }
   }, [])
 
@@ -143,7 +150,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
   // モードが変わった時に、選択中マップが含まれていなければ自動補正する
   useEffect(() => {
     if (phase !== "setup") return
-    if (!categories.modes.includes(selectedMode)) setSelectedMode(categories.modes[0])
+    if (categories.modes.length > 0 && !categories.modes.includes(selectedMode)) setSelectedMode(categories.modes[0])
     if (availableMaps.length === 0) setSelectedMap("")
     else if (availableMaps.length > 0 && (!selectedMap || !availableMaps.includes(selectedMap))) {
       setSelectedMap(availableMaps[0])
@@ -222,11 +229,12 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
     }
   }
 
-  const retryDraftDetails = async () => {
+  const retryDraftDetails = async (mode = selectedMode, map = selectedMap) => {
+    if (!mode || !map) return
     const requestId = ++draftRequestRef.current
     setDetailsError("")
     try {
-      const data = await fetchDraftDetails(draftDataUrls(API_URL, selectedMode, selectedMap))
+      const data = await fetchDraftDetails(draftDataUrls(API_URL, mode, map))
       if (requestId !== draftRequestRef.current) return
       setMetaData(data)
       setDetailsReady(true)
@@ -290,6 +298,14 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
   const handleSelectCharacter = (charName: string) => {
     if (phase === "pick" && !detailsReady) return
     if (phase !== "ban" && phase !== "pick") return
+    if (!charName || isExcluded(charName)) return
+    if (phase === "ban") {
+      if (currentTurnTeam === myTeam && allyBans.length >= 3) return
+      if (currentTurnTeam !== myTeam && enemyBans.length >= 3) return
+    } else if (phase === "pick") {
+      if (currentTurnTeam === "blue" && bluePicks.length >= 3) return
+      if (currentTurnTeam === "red" && redPicks.length >= 3) return
+    }
 
     const snapshot: DraftSnapshot = {
       phase,
@@ -1053,7 +1069,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                 <div className="p-4 text-sm text-muted-foreground" role="status">
                   {detailsError ? <>
                     <p role="alert" className="text-destructive">{detailsError}</p>
-                    <Button variant="outline" size="sm" className="mt-3" onClick={retryDraftDetails}>再試行</Button>
+                    <Button variant="outline" size="sm" className="mt-3" onClick={() => retryDraftDetails()}>再試行</Button>
                   </> : "データ読み込み中..."}
                 </div>
               ) : (
@@ -1062,11 +1078,13 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                     {suggestions.length === 0 && <p className="p-4 text-sm text-muted-foreground">この条件で推薦できる十分なデータがありません。キャラクターは手動で選択できます。</p>}
                     {suggestions.map((sug: any, index: number) => {
                       const info = getBrawlerInfo(sug.name)
+                      const excluded = isExcluded(sug.name)
                       return (
                         <button
                           type="button"
                           key={sug.name}
-                          className="w-full text-left flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 min-h-14 rounded-lg border border-border/60 bg-secondary/20 hover:bg-secondary/40 transition-colors cursor-pointer"
+                          disabled={excluded}
+                          className="w-full text-left flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 min-h-14 rounded-lg border border-border/60 bg-secondary/20 hover:bg-secondary/40 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           onClick={() => handleSelectCharacter(sug.name)}
                         >
                           <div className="font-black text-base sm:text-lg w-6 text-center text-muted-foreground tabular-nums shrink-0">

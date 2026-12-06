@@ -92,7 +92,7 @@ def test_dashboard_failure_is_http_error(monkeypatch):
     monkeypatch.setattr(player,"get_player_battlelog",AsyncMock(return_value={"items":[]}))
     monkeypatch.setattr(player, "_saved_dashboard", lambda tag: None)
     with pytest.raises(Exception) as error:
-        asyncio.run(player.get_dashboard("ABC"))
+        asyncio.run(player.get_dashboard("2PP"))
     assert error.value.status_code == 502
 
 
@@ -101,7 +101,7 @@ def test_dashboard_displays_existing_player_when_battlelog_returns_404(monkeypat
     from unittest.mock import Mock
 
     saved = {"source": "saved", "recent_battles": [row()]}
-    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={"tag": "#ABC", "name": "Player"}))
+    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={"tag": "#2PP", "name": "Player"}))
     monkeypatch.setattr(player, "get_player_battlelog", AsyncMock(side_effect=brawl_api.BrawlBattlelogNotFound()))
     monkeypatch.setattr(player, "_saved_dashboard", lambda tag: saved if has_saved_battles else None)
     monkeypatch.setattr(player, "_PLAYER_SEARCH_ENRICH_CACHE", {})
@@ -110,7 +110,7 @@ def test_dashboard_displays_existing_player_when_battlelog_returns_404(monkeypat
     save = Mock()
     monkeypatch.setattr(player, "_save_synced_player", save)
 
-    result = asyncio.run(player.get_dashboard("ABC"))
+    result = asyncio.run(player.get_dashboard("2PP"))
     if has_saved_battles:
         assert result == saved
     else:
@@ -124,20 +124,22 @@ def test_dashboard_404_battlelog_enriches_empty_saved_brawlers(monkeypatch):
     saved = {"source": "saved", "brawlers": [], "recent_battles": [row()]}
     live_brawlers = [{"id": 16000000, "name": "SHELLY", "power": 11}]
     monkeypatch.setattr(player, "get_player", AsyncMock(return_value={
-        "tag": "#ABC", "name": "Player", "brawlers": live_brawlers,
+        "tag": "#2PP", "name": "Player", "brawlers": live_brawlers,
     }))
     monkeypatch.setattr(player, "get_player_battlelog", AsyncMock(side_effect=brawl_api.BrawlBattlelogNotFound()))
     monkeypatch.setattr(player, "_saved_dashboard", lambda tag: saved)
-    result = asyncio.run(player.get_dashboard("ABC"))
+    result = asyncio.run(player.get_dashboard("2PP"))
     assert result["source"] == "saved"
     assert result["brawlers"] == live_brawlers
 
 
 def test_background_crawler_and_auto_heal_omit_brawlers(monkeypatch):
+    from datetime import datetime, timedelta, timezone
     from unittest.mock import Mock
     from app.tasks import crawler_task
     from app.scripts import daily_calc
 
+    recent_time = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y%m%dT%H%M%S.000Z")
     db = Mock()
     db.table.return_value.select.return_value.order.return_value.limit.return_value.execute.return_value.data = []
     monkeypatch.setattr(crawler_task, "get_db", lambda: db)
@@ -148,7 +150,7 @@ def test_background_crawler_and_auto_heal_omit_brawlers(monkeypatch):
         "brawlers": [{"id": 16000000, "name": "SHELLY", "power": 11}],
     }))
     monkeypatch.setattr(crawler_task, "get_player_battlelog", AsyncMock(return_value={"items": [{
-        "battleTime": "20260918T120000.000Z",
+        "battleTime": recent_time,
         "event": {"mode": "brawlBall", "map": "Test Map"},
         "battle": {"type": "soloRanked", "result": "victory", "teams": [
             [{"tag": "#ABC", "brawler": {"name": "COLT"}}],
@@ -183,11 +185,11 @@ def test_rate_limited_dashboard_loads_saved_data(monkeypatch, has_profile):
     profiles.limit.return_value.execute.return_value.data = [profile] if has_profile else []
     profiles.order.return_value.order.return_value.limit.return_value.execute.return_value.data = [match]
     monkeypatch.setattr(player, "get_db", lambda: db)
-    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={"tag": "#ABC"}))
+    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={"tag": "#2PP"}))
     monkeypatch.setattr(player, "get_player_battlelog", AsyncMock(side_effect=brawl_api.BrawlAPIRateLimited()))
 
     if has_profile:
-        saved = asyncio.run(player.get_dashboard("ABC"))
+        saved = asyncio.run(player.get_dashboard("2PP"))
         assert saved["source"] == "saved"
         assert saved["profile"]["name"] == "Player"
         assert saved["recent_battles"][0]["hero"] == "colt"
@@ -195,7 +197,7 @@ def test_rate_limited_dashboard_loads_saved_data(monkeypatch, has_profile):
         assert saved["brawlers"] == [{"id": 1}]
     else:
         with pytest.raises(player.HTTPException) as error:
-            asyncio.run(player.get_dashboard("ABC"))
+            asyncio.run(player.get_dashboard("2PP"))
         assert error.value.status_code == 503
 
 
@@ -203,13 +205,13 @@ def test_rate_limited_dashboard_loads_saved_data(monkeypatch, has_profile):
 def test_player_sync_persists_crawler_compatible_battles(monkeypatch, route):
     from unittest.mock import Mock, call
 
-    info = {"tag": "#ABC", "name": "Test", "club": {}}
+    info = {"tag": "#2PP", "name": "Test", "club": {}}
     battlelog = {"items": [{
         "battleTime": "20260918T120000.000Z",
         "event": {"mode": "brawlBall", "map": "Test Map"},
         "battle": {"type": "soloRanked", "result": "victory", "teams": [
-            [{"tag": "#ABC", "brawler": {"name": "COLT"}}],
-            [{"tag": "#DEF", "brawler": {"name": "BULL"}}],
+            [{"tag": "#2PP", "brawler": {"name": "COLT"}}],
+            [{"tag": "#8YY", "brawler": {"name": "BULL"}}],
         ]},
     }]}
     db = Mock()
@@ -219,12 +221,12 @@ def test_player_sync_persists_crawler_compatible_battles(monkeypatch, route):
     from app.routers import meta
     monkeypatch.setattr(meta, "_get_cached_macro_data", lambda database: [])
 
-    result = asyncio.run(route("ABC"))
+    result = asyncio.run(route("2PP"))
     assert db.table.call_args_list[:2] == [call("players"), call("match_raw_history")]
     records = db.table.return_value.upsert.call_args_list[-1].args[0]
     assert all(write.kwargs == {"returning": "minimal"}
                for write in db.table.return_value.upsert.call_args_list)
-    assert records[0]["match_id"] == "ABC_20260918T120000.000Z"
+    assert records[0]["match_id"] == "2PP_20260918T120000.000Z"
     assert records[0]["match_type"] == "soloRanked"
     assert records[0]["hero_used"] == "COLT"
     if route is player.sync_player:
@@ -237,15 +239,15 @@ def test_dashboard_reports_failed_battle_persistence(monkeypatch):
     db = Mock()
     db.table.return_value.upsert.return_value.execute.side_effect = [None, RuntimeError("write failed")]
     monkeypatch.setattr(player, "get_db", lambda: db)
-    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={"tag": "#ABC", "name": "Test"}))
+    monkeypatch.setattr(player, "get_player", AsyncMock(return_value={"tag": "#2PP", "name": "Test"}))
     monkeypatch.setattr(player, "get_player_battlelog", AsyncMock(return_value={"items": [{
         "battleTime": "20260918T120000.000Z", "event": {"mode": "brawlBall"},
         "battle": {"type": "ranked", "result": "victory", "players": [
-            {"tag": "#ABC", "brawler": {"name": "COLT"}}
+            {"tag": "#2PP", "brawler": {"name": "COLT"}}
         ]},
     }]}))
     with pytest.raises(Exception) as error:
-        asyncio.run(player.get_dashboard("ABC"))
+        asyncio.run(player.get_dashboard("2PP"))
     assert error.value.status_code == 503
 
 
@@ -324,13 +326,15 @@ def test_empty_recommendation_has_no_fabricated_characters(monkeypatch):
 def test_snapshot_is_published_atomically_and_errors_propagate(monkeypatch):
     from app.scripts import daily_calc
     from unittest.mock import Mock
-    monkeypatch.setattr(daily_calc, "fetch_recent_matches", lambda db: pd.DataFrame())
+    monkeypatch.setattr(daily_calc, "fetch_recent_matches", lambda db: pd.DataFrame([row()]))
     monkeypatch.setattr(daily_calc, "fetch_player_rank_segments", lambda *args, **kwargs: {})
     db = Mock()
     db.rpc.return_value.execute.side_effect = RuntimeError("transaction failed")
     with pytest.raises(RuntimeError, match="transaction failed"):
         daily_calc.run_daily_calculation(db)
-    db.rpc.assert_called_once_with("replace_analytics_snapshot", {"macro_rows": [], "counter_rows": [], "synergy_rows": []})
+    db.rpc.assert_called_once()
+    assert db.rpc.call_args.args[0] == "replace_analytics_snapshot"
+    assert len(db.rpc.call_args.args[1]["macro_rows"]) > 0
     db.table.assert_not_called()
 
 
@@ -538,9 +542,15 @@ def test_background_crawler_failure_is_visible_to_workflow(monkeypatch):
 
 
 def test_crawler_saves_battles_with_missing_map_or_brawler_name(monkeypatch):
+    from datetime import datetime, timedelta, timezone
     from unittest.mock import Mock
     from app.tasks import crawler_task
     from app.scripts import daily_calc
+
+    base_dt = (datetime.now(timezone.utc) - timedelta(days=1)).replace(microsecond=0)
+    t0 = base_dt.strftime("%Y%m%dT%H%M%S.000Z")
+    t1_dt = base_dt + timedelta(minutes=1)
+    t1 = t1_dt.strftime("%Y%m%dT%H%M%SZ")
 
     db = Mock()
     db.table.return_value.select.return_value.order.return_value.limit.return_value.execute.return_value.data = []
@@ -554,13 +564,13 @@ def test_crawler_saves_battles_with_missing_map_or_brawler_name(monkeypatch):
         return {"tag": "#ABC", "name": "Test", "club": {}}
 
     async def battlelog(tag):
-        return {"items": [{"battleTime": "20260917T120000.000Z",
+        return {"items": [{"battleTime": t0,
                            "event": {"mode": "brawlBall", "map": None},
                            "battle": {"type": "ranked", "result": "victory",
                                       "teams": [[{"tag": "#ABC", "brawler": {"name": None}}],
                                                 [{"tag": "#DEF", "brawler": None}]]}},
                           {"battleTime": "invalid", "battle": {"type": "ranked", "result": "victory"}},
-                          {"battleTime": "20260917T120100Z",
+                          {"battleTime": t1,
                            "event": {"mode": "brawlBall", "map": "Test Map"},
                            "battle": {"type": "ranked", "result": "defeat",
                                       "teams": [[{"tag": "#ABC", "brawler": {"name": "COLT"}}]]}}]}
@@ -579,7 +589,7 @@ def test_crawler_saves_battles_with_missing_map_or_brawler_name(monkeypatch):
     assert saved[0]["map_id"] == "unknown"
     assert saved[0]["hero_used"] == "unknown"
     assert saved[0]["opponents"] == ["unknown"]
-    assert saved[1]["match_at"] == "2026-09-17T12:01:00+00:00"
+    assert saved[1]["match_at"] == t1_dt.isoformat()
 
 
 def test_duplicate_battle_ids_are_removed_before_upsert():

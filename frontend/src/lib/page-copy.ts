@@ -4,7 +4,7 @@ import { searchCopy, brawlerSearchCopy } from "./seo"
 import type { TierListData } from "./tier-data"
 import type { BrawlerPageData } from "./brawler-page-data"
 import { conditionCopy, type ConditionIndex, type ConditionPageData } from "./condition-pages"
-import { brawlerSummary, clampDescription, conditionSummary, summaryCohort, tierSummary } from "./page-insights"
+import { brawlerSummary, clampDescription, conditionCohort, conditionSummary, summaryCohort, tierSummary } from "./page-insights"
 import { jstDate } from "./dates"
 
 type Copy = { title: string; description: string }
@@ -26,8 +26,8 @@ export function tierCopy(data: TierListData | null | undefined, now: number, gac
   const date = jstDate(data?.updated_at)
   const fresh = date && isFresh(date.iso, now)
   const summary = tierSummary(data, "global")
+  if (!summary) return searchCopy.tier
   const title = fresh ? `【ブロスタ】最強キャラランキング・ティア表【${date.short}最新】` : searchCopy.tier.title
-  if (!summary) return { title, description: searchCopy.tier.description }
   const [first, second, third] = summary.top
   const gachiTop = tierSummary(gachiData, "gachi")?.top[0]
   const gachiText = gachiTop ? `ガチバトル1位は${gachiTop.name}。` : ""
@@ -48,9 +48,10 @@ export function conditionPageCopy(data: ConditionPageData, now = Date.now()): Co
   const summary = conditionSummary(data)
   if (!summary) return base
   const fresh = isFresh(summary.date.iso, now)
-  const primaryRows = (data.cohorts.global.rows.length ? data.cohorts.global.rows : data.cohorts.gachi.rows)
+  const primary = conditionCohort(data)
+  const primaryRows = data.cohorts[primary].rows
     .filter(row => row.sample_sufficient && Number.isFinite(row.win_rate))
-  const gachiRows = data.cohorts.global.rows.length
+  const gachiRows = primary === "global"
     ? data.cohorts.gachi.rows.filter(row => row.sample_sufficient && Number.isFinite(row.win_rate))
     : []
   const modeLabel = data.entry.slug === "solo-showdown" ? "ソロバトルロイヤル（ソロ）" : data.entry.label

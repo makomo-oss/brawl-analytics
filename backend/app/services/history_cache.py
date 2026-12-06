@@ -97,6 +97,7 @@ class HistoryCache:
         start = datetime.combine(date.fromisoformat(day), time(), timezone.utc)
         end = start + timedelta(days=1)
         rows, last_id = [], None
+        seen_cursors: set[str] = set()
         while True:
             query = (client.table('match_raw_history').select(self.columns)
                      .gte('match_at', start.isoformat()).lt('match_at', end.isoformat())
@@ -108,8 +109,9 @@ class HistoryCache:
             if len(page) < self.page_size:
                 return rows
             next_id = page[-1]['match_id']
-            if last_id is not None and next_id <= last_id:
+            if not next_id or next_id == last_id or next_id in seen_cursors:
                 raise ValueError('History pagination did not advance')
+            seen_cursors.add(next_id)
             last_id = next_id
 
     def fetch(self, client, threshold):

@@ -29,12 +29,12 @@ for (const [name, id] of Object.entries(mapCatalogSeed as Record<string, number>
   setMapEntry(name, id)
 }
 
-export function registerMapCatalog(payload: unknown): boolean {
-  if (!payload || typeof payload !== "object") return false
+export function applyMapCatalog(payload: unknown): { accepted: number; changed: boolean } {
+  if (!payload || typeof payload !== "object") return { accepted: 0, changed: false }
   const maps = "maps" in payload ? (payload as { maps?: unknown }).maps : payload
-  if (!maps || typeof maps !== "object" || Array.isArray(maps)) return false
+  if (!maps || typeof maps !== "object" || Array.isArray(maps)) return { accepted: 0, changed: false }
   const entries = Object.entries(maps as Record<string, unknown>)
-  if (entries.length === 0 || entries.length > 5000) return false
+  if (entries.length === 0 || entries.length > 5000) return { accepted: 0, changed: false }
 
   let changed = false
   let accepted = 0
@@ -44,6 +44,11 @@ export function registerMapCatalog(payload: unknown): boolean {
       if (setMapEntry(name, value)) changed = true
     }
   }
+  return { accepted, changed }
+}
+
+export function registerMapCatalog(payload: unknown): boolean {
+  const { accepted, changed } = applyMapCatalog(payload)
   return accepted > 0 && changed
 }
 
@@ -69,11 +74,11 @@ export function filterMapsByMode(entries: ConditionEntry[], modeId: string): Con
 }
 
 export function countMapsByMode(entries: ConditionEntry[]): Record<string, number> {
-  const counts: Record<string, number> = {}
+  const counts: Record<string, number> = Object.create(null)
   for (const entry of entries) {
     for (const modeId of entry.modeIds) {
-      counts[modeId] = (counts[modeId] || 0) + 1
+      counts[modeId] = (Object.hasOwn(counts, modeId) ? counts[modeId] : 0) + 1
     }
   }
-  return counts
+  return { ...counts }
 }

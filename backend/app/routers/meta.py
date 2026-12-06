@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 import math
 import time
 import logging
 from collections import OrderedDict
 from concurrent.futures import Future
 from threading import BoundedSemaphore, Lock
+from typing import Annotated, Literal
 from app.database import get_db
 from app.routers.cron import verify_cron_secret
 from app.services.db_reads import execute_read
@@ -43,7 +44,8 @@ _MACRO_CACHE_LOCK = Lock()
 _MACRO_CACHE_GENERATION = 0
 _MACRO_PENDING = None
 _TOTAL_MATCHES_CACHE = {"count": 0, "timestamp": 0, "ttl": 3600}
-_CATEGORIES_CACHE = {"data": {}, "timestamp": 0, "ttl": 3600}
+_CATEGORIES_CACHE = {"data": {}, "ttl": 3600}
+_CATEGORIES_CACHE_LOCK = Lock()
 _PAIR_CONTEXT_CACHE = OrderedDict()
 _PAIR_CACHE_LOCK = Lock()
 _PAIR_PENDING = {}
@@ -53,7 +55,6 @@ _PAIR_CACHE_LIMIT = 256
 # Different cold character pages share the same small database. Cache hits and
 # same-key followers bypass this gate; only the owners of new RPCs use slots.
 _PAIR_READ_SLOTS = BoundedSemaphore(2)
-_MODE_MAPS_CACHE = {} # mode -> (set of map_ids, timestamp)
 
 def clear_meta_cache():
     """日次バッチ完了時やデータ更新時にキャッシュを即座に破棄・最新化する"""
@@ -63,8 +64,8 @@ def clear_meta_cache():
         _MACRO_CACHE_GENERATION += 1
         _MACRO_PENDING = None
     _TOTAL_MATCHES_CACHE["count"] = 0
-    _CATEGORIES_CACHE["data"] = {}
-    _MODE_MAPS_CACHE.clear()
+    with _CATEGORIES_CACHE_LOCK:
+        _CATEGORIES_CACHE["data"] = {}
     global _PAIR_CACHE_GENERATION
     with _PAIR_CACHE_LOCK:
         _PAIR_CONTEXT_CACHE.clear()
@@ -86,7 +87,7 @@ def brawler_page_index(response: Response):
 
 
 @router.get("/brawler-pages/{character_id}")
-def brawler_page_data(character_id: str, response: Response):
+def brawler_page_data(character_id: Annotated[str, Path(min_length=1, max_length=64)], response: Response):
     from app.services.brawler_pages import snapshot
     response.headers["Cache-Control"] = "public, max-age=300"
     return snapshot(character_id)
@@ -135,6 +136,7 @@ def _get_cached_macro_data(db) -> list[dict]:
             if generation == _MACRO_CACHE_GENERATION:
                 _MACRO_CACHE["data"] = data
                 _MACRO_CACHE["timestamp"] = now
+                _MACRO_CACHE["generation"] = generation
         pending.set_result(data)
         return data
     except Exception as e:
@@ -147,6 +149,10 @@ def _get_cached_macro_data(db) -> list[dict]:
         error = HTTPException(status_code=500, detail="統計データの読み込みに失敗しました。時間をおいて再試行してください。")
         pending.set_exception(error)
         raise error from e
+    except BaseException as e:
+        if not pending.done():
+            pending.set_exception(e)
+        raise
     finally:
         with _MACRO_CACHE_LOCK:
             if _MACRO_PENDING is pending:
@@ -198,11 +204,15 @@ def wilson_lower_bound(wins: int, total: int, z: float = 1.645) -> float:
     return (center - spread) / denominator
 
 def _contextual_pairs(db, type, sub_type, selected_id, rank_tier, mode=None, character_id=None):
-    key = (type, sub_type, selected_id, rank_tier, mode, _normalize_id(character_id))
+    norm_sub_type = None if sub_type in (None, "", "all") else sub_type
+    norm_selected_id = selected_id or None
+    norm_mode = mode or None
+    key = (type, norm_sub_type, norm_selected_id, rank_tier, norm_mode, _normalize_id(character_id))
     with _PAIR_CACHE_LOCK:
         cached = _PAIR_CONTEXT_CACHE.get(key)
         if cached and time.time() - cached[0] < _PAIR_CACHE_TTL:
-            _PAIR_CONTEXT_CACHE.move_to_end(key)
+            if isinstance(_PAIR_CONTEXT_CACHE, OrderedDict):
+                _PAIR_CONTEXT_CACHE.move_to_end(key)
             return cached[1]
         pending = _PAIR_PENDING.get(key)
         owner = pending is None
@@ -213,8 +223,8 @@ def _contextual_pairs(db, type, sub_type, selected_id, rank_tier, mode=None, cha
     if not owner:
         return pending.result()
     params = {"p_type": type,
-        "p_mode": selected_id if sub_type == "mode" else mode,
-        "p_map": selected_id if sub_type == "map" else None,
+        "p_mode": norm_selected_id if norm_sub_type == "mode" else norm_mode,
+        "p_map": norm_selected_id if norm_sub_type == "map" else None,
         "p_rank": rank_tier}
     rpc_name = "contextual_pair_stats"
     if character_id:
@@ -230,9 +240,13 @@ def _contextual_pairs(db, type, sub_type, selected_id, rank_tier, mode=None, cha
             # A daily refresh must not be overwritten by a query started earlier.
             if generation == _PAIR_CACHE_GENERATION:
                 _PAIR_CONTEXT_CACHE[key] = (time.time(), by_char)
-                _PAIR_CONTEXT_CACHE.move_to_end(key)
-                while len(_PAIR_CONTEXT_CACHE) > _PAIR_CACHE_LIMIT:
-                    _PAIR_CONTEXT_CACHE.popitem(last=False)
+                if isinstance(_PAIR_CONTEXT_CACHE, OrderedDict):
+                    _PAIR_CONTEXT_CACHE.move_to_end(key)
+                    while len(_PAIR_CONTEXT_CACHE) > _PAIR_CACHE_LIMIT:
+                        _PAIR_CONTEXT_CACHE.popitem(last=False)
+                else:
+                    while len(_PAIR_CONTEXT_CACHE) > _PAIR_CACHE_LIMIT:
+                        del _PAIR_CONTEXT_CACHE[next(iter(_PAIR_CONTEXT_CACHE))]
         pending.set_result(by_char)
         return by_char
     except Exception as exc:
@@ -240,6 +254,10 @@ def _contextual_pairs(db, type, sub_type, selected_id, rank_tier, mode=None, cha
         error = HTTPException(status_code=503, detail="相性データを取得できませんでした。時間をおいて再試行してください。")
         pending.set_exception(error)
         raise error from exc
+    except BaseException as exc:
+        if not pending.done():
+            pending.set_exception(exc)
+        raise
     finally:
         with _PAIR_CACHE_LOCK:
             if _PAIR_PENDING.get(key) is pending:
@@ -374,7 +392,22 @@ def _aggregate_cohort_rows(rows: list[dict]) -> dict:
 
 
 @router.get("/tier-list")
-def get_tier_list(type: str = "global", sub_type: str = None, id: str = None, rank_tier: str = "all", include_details: bool = False, mode: str = None, detail_character: str = None, include_matchup_fallback: bool = True):
+def get_tier_list(
+    type: Literal["global", "gachi"] = "global",
+    sub_type: Literal["all", "mode", "map"] | None = None,
+    id: Annotated[str | None, Query(max_length=100)] = None,
+    rank_tier: Literal["all", "mythic", "legendary", "masters"] = "all",
+    include_details: bool = False,
+    mode: Annotated[str | None, Query(max_length=64)] = None,
+    detail_character: Annotated[str | None, Query(max_length=64)] = None,
+    include_matchup_fallback: bool = True,
+):
+    if type not in ("global", "gachi"):
+        raise HTTPException(status_code=422, detail="Invalid type")
+    if sub_type not in (None, "all", "mode", "map"):
+        raise HTTPException(status_code=422, detail="Invalid sub_type")
+    if rank_tier not in ("all", "mythic", "legendary", "masters"):
+        raise HTTPException(status_code=422, detail="Invalid rank_tier")
     db = get_db()
     
     # Counts below come from the selected aggregate rows. A raw-history exact
@@ -434,7 +467,7 @@ def get_tier_list(type: str = "global", sub_type: str = None, id: str = None, ra
             and (not restrict_global_modes or r.get("mode") in CORE_3V3_MODES)
         ]
     else:
-        data = scoped_rows
+        raise HTTPException(status_code=422, detail="Invalid type")
 
     char_stats: dict[str, dict] = {}
     standardized_by_char: dict[str, dict] = {}
@@ -523,10 +556,16 @@ def get_tier_list(type: str = "global", sub_type: str = None, id: str = None, ra
     global_total_matches = sum(s["total_matches"] for s in char_stats.values())
     if global_total_matches == 0:
         global_total_matches = 1
+    norm_detail_char = _normalize_id(detail_character) if detail_character else ""
+    should_load_pairs = (
+        include_details
+        and bool(char_stats)
+        and (not norm_detail_char or any(_normalize_id(cid) == norm_detail_char for cid in char_stats))
+    )
     pair_data = (_contextual_pairs(db, type, sub_type, id, rank_tier, mode, detail_character)
-                 if include_details else {})
+                 if should_load_pairs else {})
     broad_pair_data = (_contextual_pairs(db, "gachi", None, None, "all", None, detail_character)
-                       if include_details and include_matchup_fallback and type == "gachi" and (sub_type in ("map", "mode") or mode or rank_tier != "all") else {})
+                       if should_load_pairs and include_matchup_fallback and type == "gachi" and (sub_type in ("map", "mode") or mode or rank_tier != "all") else {})
 
     for cid, stats in char_stats.items():
         tm = stats["total_matches"]
@@ -654,17 +693,21 @@ def get_tier_list(type: str = "global", sub_type: str = None, id: str = None, ra
     return response_data
 
 @router.get("/categories")
-def get_categories(type: str = "global"):
+def get_categories(type: Literal["global", "gachi"] = "global"):
     """カテゴリ一覧（モード、マップ、モード→マップの対応）を返す。
 
-    mode_to_maps は match_raw_history テーブルから動的に構築し、
+    mode_to_maps は macro_map_stats から動的に構築し、
     選択されたモードに対応するマップのみをフロントエンドで絞り込めるようにする。
     """
+    if type not in ("global", "gachi"):
+        raise HTTPException(status_code=422, detail="Invalid type")
     db = get_db()
-    # インメモリキャッシュの確認
+    # インメモリキャッシュの確認（キーごとに独立したTTLを管理）
     now = time.time()
-    if type in _CATEGORIES_CACHE["data"] and (now - _CATEGORIES_CACHE["timestamp"]) < _CATEGORIES_CACHE["ttl"]:
-        return _CATEGORIES_CACHE["data"][type]
+    with _CATEGORIES_CACHE_LOCK:
+        cached = _CATEGORIES_CACHE["data"].get(type)
+        if isinstance(cached, tuple) and (now - cached[0]) < _CATEGORIES_CACHE["ttl"]:
+            return cached[1]
 
     mode_to_maps = {}
     for row in _get_cached_macro_data(db):
@@ -677,12 +720,20 @@ def get_categories(type: str = "global"):
     result = {"modes": sorted(mode_to_maps),
               "maps": sorted(set().union(*mode_to_maps.values())) if mode_to_maps else [],
               "mode_to_maps": {mode: sorted(maps) for mode, maps in mode_to_maps.items()}}
-    _CATEGORIES_CACHE["data"][type] = result
-    _CATEGORIES_CACHE["timestamp"] = now
+    with _CATEGORIES_CACHE_LOCK:
+        _CATEGORIES_CACHE["data"][type] = (time.time(), result)
     return result
 
 @router.get("/characters/{character_id}")
-def get_character_detail(character_id: str, type: str = "global", rank_tier: str = "all", sub_type: str = None, id: str = None, mode: str = None, response: Response = None):
+def get_character_detail(
+    character_id: Annotated[str, Path(min_length=1, max_length=64)],
+    type: Literal["global", "gachi"] = "global",
+    rank_tier: Literal["all", "mythic", "legendary", "masters"] = "all",
+    sub_type: Literal["all", "mode", "map"] | None = None,
+    id: Annotated[str | None, Query(max_length=100)] = None,
+    mode: Annotated[str | None, Query(max_length=64)] = None,
+    response: Response = None,
+):
     if response is not None:
         response.headers["Cache-Control"] = "public, max-age=300"
     db = get_db()

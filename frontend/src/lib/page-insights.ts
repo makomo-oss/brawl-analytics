@@ -50,7 +50,8 @@ export function tierSummary(data: TierListData | null | undefined, cohort: Cohor
   const date = jstDate(data?.updated_at)
   const rows = rankedRows(data, nameOf)
   const analyzedMatches = Number(data?.metrics?.analyzed_matches)
-  const windowDays = Number(data?.metrics?.analysis_window_days) || 60
+  const rawWindowDays = Number(data?.metrics?.analysis_window_days)
+  const windowDays = Number.isFinite(rawWindowDays) && rawWindowDays > 0 ? rawWindowDays : 60
   if (!date || rows.length < 3 || !finite(analyzedMatches) || analyzedMatches <= 0) return null
   const [first, second, third] = rows
   const best = rows.reduce((a, b) => b.winRate > a.winRate ? b : a)
@@ -137,8 +138,9 @@ export function brawlerSummary(data: BrawlerPageData): ContentSummary | null {
   const mode = bestMode(data, type)
   if (mode) parts.push(`得意なモードは${mode.label}（勝率${pct(mode.win_rate)}）`)
   const map = cohort.maps[0]
-  if (map && finite(map.win_rate)) parts.push(`${mode ? "、" : ""}おすすめマップは${map.label}（勝率${pct(map.win_rate)}）`)
-  if (mode || map) parts.push("です。")
+  const hasMap = Boolean(map && finite(map.win_rate))
+  if (hasMap) parts.push(`${mode ? "、" : ""}おすすめマップは${map.label}（勝率${pct(map.win_rate)}）`)
+  if (mode || hasMap) parts.push("です。")
   const counters = cohort.unfavorable.slice(0, 2).map(row => row.nameJa)
   if (counters.length) parts.push(`カウンター（苦手な相手）は${counters.join("・")}です。`)
   return { date, text: parts.join("") }
@@ -150,6 +152,9 @@ export function bestMode(data: BrawlerPageData, type: Cohort) {
 }
 
 export function conditionCohort(data: ConditionPageData): Cohort {
+  const hasSufficient = (type: Cohort) => data.cohorts[type].rows.some(row => row.sample_sufficient && finite(row.win_rate))
+  if (hasSufficient("global")) return "global"
+  if (hasSufficient("gachi")) return "gachi"
   return data.cohorts.global.rows.length ? "global" : "gachi"
 }
 

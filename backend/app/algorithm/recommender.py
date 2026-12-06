@@ -26,16 +26,27 @@ def recommend_picks(map_id: str, mode: str, allies: list[str], opponents: list[s
     map_data = get_tier_list(type="gachi", sub_type="map", id=map_id, include_details=True,
                              mode=mode, include_matchup_fallback=False)
     mode_data = get_tier_list(type="gachi", sub_type="mode", id=mode)
-    excluded = {_normalize_id(c) for c in allies + opponents + (bans or [])}
-    weights = get_weights(len(opponents), is_proxy_pick)
+    norm_allies = list(dict.fromkeys(_normalize_id(c) for c in (allies or []) if _normalize_id(c)))
+    norm_opponents = list(dict.fromkeys(_normalize_id(c) for c in (opponents or []) if _normalize_id(c)))
+    norm_bans = {_normalize_id(c) for c in (bans or []) if _normalize_id(c)}
+    excluded = set(norm_allies) | set(norm_opponents) | norm_bans
+    mode_chars = {
+        _normalize_id(k): v
+        for k, v in (mode_data.get("characters") or {}).items()
+        if isinstance(v, dict)
+    }
+    weights = get_weights(len(norm_opponents), is_proxy_pick)
     results = []
     for char, stats in (map_data.get("characters") or {}).items():
-        if not stats.get("sample_sufficient", True) or _normalize_id(char) in excluded:
+        norm_char = _normalize_id(char)
+        if not stats.get("sample_sufficient", True) or norm_char in excluded:
             continue
         map_score = stats["score"]
-        mode_score = (mode_data.get("characters") or {}).get(char, {}).get("score", 50.0)
-        counter = sum(stats.get("matchups", {}).get(_normalize_id(c), 50.0) for c in opponents) / len(opponents) if opponents else 50.0
-        synergy = 50.0 + (sum(stats.get("synergies", {}).get(_normalize_id(c), {}).get("lift", 0.0) for c in allies) / len(allies) if allies else 0.0)
+        mode_score = mode_chars.get(norm_char, {}).get("score", 50.0)
+        matchups = stats.get("matchups") or {}
+        synergies = stats.get("synergies") or {}
+        counter = sum(matchups.get(c, 50.0) for c in norm_opponents) / len(norm_opponents) if norm_opponents else 50.0
+        synergy = 50.0 + (sum((synergies.get(c) or {}).get("lift", 0.0) for c in norm_allies) / len(norm_allies) if norm_allies else 0.0)
         score = calculate_score(char, 1.0, (map_score + mode_score) / 2, counter, synergy, 50.0, weights)
         results.append({"character_id": char, "score": round(score, 2),
                         "reason": f"Map:{map_score:.1f}, Mode:{mode_score:.1f}, Matchup:{counter:.1f}",

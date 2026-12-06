@@ -60,7 +60,9 @@ export function conditionPage(snapshot: BrawlerSnapshot, entry: ConditionEntry, 
     const stats = id ? snapshot.contexts[type][entry.kind][id] || {} : {}
     const rows = catalog.flatMap(character => stats[character.name]?.total_matches > 0 ? [{ ...stats[character.name], name: character.name, slug: character.slug, nameJa: character.nameJa, imageUrl: character.imageUrl }] : [])
       .sort((a, b) => Number(!!b.sample_sufficient) - Number(!!a.sample_sufficient) || b.score - a.score || b.total_matches - a.total_matches || a.slug.localeCompare(b.slug))
-    return { rows, updatedAt: id ? normalizeDate(snapshot.contextUpdatedAt?.[type]?.[entry.kind]?.[id] ?? snapshot.overview[type].updated_at) : null, windowDays: Number(snapshot.overview[type].metrics.analysis_window_days) || 60 }
+    const rawDays = Number(snapshot.overview[type].metrics?.analysis_window_days)
+    const windowDays = Number.isFinite(rawDays) && rawDays > 0 ? rawDays : 60
+    return { rows, updatedAt: id ? normalizeDate(snapshot.contextUpdatedAt?.[type]?.[entry.kind]?.[id] ?? snapshot.overview[type].updated_at) : null, windowDays }
   }
   return { entry, cohorts: { global: cohort("global"), gachi: cohort("gachi") }, related: entry.kind === "modes"
     ? index.maps.filter(map => map.modeIds.some(id => entry.modeIds.includes(id)))
@@ -79,8 +81,14 @@ export function collectionSchema(path: string, name: string, breadcrumbs: { name
     { "@type": "CollectionPage", "@id": `${SITE_URL}${path}`, url: `${SITE_URL}${path}`, name, inLanguage: "ja", mainEntity: { "@type": "ItemList", itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, url: `${SITE_URL}${item.path}`, item: { "@id": `${SITE_URL}${item.path}#entity` } })) } },
   ] }
 }
+export function defaultConditionCohort(data: ConditionPageData): Cohort {
+  const hasSufficient = (type: Cohort) => data.cohorts[type].rows.some(row => row.sample_sufficient && Number.isFinite(row.win_rate))
+  if (hasSufficient("global")) return "global"
+  if (hasSufficient("gachi")) return "gachi"
+  return data.cohorts.global.rows.length ? "global" : "gachi"
+}
 export function conditionSchema(data: ConditionPageData) {
   // The structured list follows the default visible cohort and table order.
-  const rows = data.cohorts.global.rows.length ? data.cohorts.global.rows : data.cohorts.gachi.rows
+  const rows = data.cohorts[defaultConditionCohort(data)].rows
   return collectionSchema(data.entry.path, conditionCopy(data.entry).title, conditionBreadcrumbs(data.entry), rows.map(row => ({ name: row.nameJa, path: `/brawlers/${row.slug}` })))
 }

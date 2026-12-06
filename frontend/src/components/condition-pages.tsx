@@ -5,7 +5,7 @@ import Link from "@/components/document-link"
 import Image from "next/image"
 import { ArrowRight, MapPin, Trophy } from "lucide-react"
 import type { Cohort } from "@/lib/brawler-page-data"
-import { conditionBreadcrumbs, MODE_SLUGS, type ConditionEntry, type ConditionIndex, type ConditionPageData } from "@/lib/condition-pages"
+import { conditionBreadcrumbs, defaultConditionCohort, MODE_SLUGS, type ConditionEntry, type ConditionIndex, type ConditionPageData } from "@/lib/condition-pages"
 import { getModeIconUrl, translateMode } from "@/lib/translations"
 import { countMapsByMode, filterMapsByMode, getMapImageUrl } from "@/lib/maps"
 import { useMapCatalog } from "@/lib/use-map-catalog"
@@ -160,7 +160,10 @@ export function ConditionDirectoryView({ index, kind }: { index: ConditionIndex;
 
 export function ConditionDetailView({ data }: { data: ConditionPageData }) {
   useMapCatalog()
-  const [selected, setSelected] = useState<Cohort>(data.cohorts.global.rows.length ? "global" : "gachi")
+  const defaultCohort = defaultConditionCohort(data)
+  const [selection, setSelection] = useState<{ path: string; cohort: Cohort } | null>(null)
+  const selected: Cohort = selection && selection.path === data.entry.path ? selection.cohort : defaultCohort
+  const setSelected = (cohort: Cohort) => setSelection({ path: data.entry.path, cohort })
   const hasMapPreview = data.entry.kind === "maps" && Boolean(getMapImageUrl(entryMapName(data.entry)))
   const summary = conditionSummary(data)
   const topRows = data.cohorts[selected].rows.filter(row => row.sample_sufficient).slice(0, 3)
@@ -180,7 +183,7 @@ export function ConditionDetailView({ data }: { data: ConditionPageData }) {
         </div>
       )}
       <div className="space-y-2 min-w-0 flex-1">
-        <h1 className={`${heading} flex items-center gap-2.5 sm:gap-3`}>{data.entry.kind === "modes" && <Image src={getModeIconUrl(data.entry.modeIds[0])} alt="" width={40} height={40} className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-md" />}<span><span className="inline-block">{data.entry.label}の</span><span className="inline-block">最強キャラランキング</span></span></h1>
+        <h1 className={`${heading} flex items-center gap-2.5 sm:gap-3`}>{data.entry.kind === "modes" && data.entry.modeIds[0] && <Image src={getModeIconUrl(data.entry.modeIds[0])} alt="" width={40} height={40} className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-md" />}<span><span className="inline-block">{data.entry.label}の</span><span className="inline-block">最強キャラランキング</span></span></h1>
         {data.entry.kind === "maps" && <ModeIcons entry={data.entry} />}
         {gachiMode && (
           <div className="pt-1">

@@ -298,6 +298,22 @@ async def run_crawler_task(report_stage: Callable[[str], None] | None = None, ag
     upsert_players = deduplicate_records(upsert_players, "player_tag")
     upsert_clubs = deduplicate_records(upsert_clubs, "club_tag")
     upsert_matches = deduplicate_battle_records(upsert_matches)
+    # Never re-insert battles already outside the 60-day analysis retention window.
+    from app.algorithm.statistics import ANALYSIS_WINDOW_DAYS
+    now_utc = datetime.now(timezone.utc)
+    retention_cutoff = now_utc - timedelta(days=ANALYSIS_WINDOW_DAYS)
+    future_limit = now_utc + timedelta(hours=1)
+    filtered_matches = []
+    for record in upsert_matches:
+        try:
+            match_at = datetime.fromisoformat(str(record["match_at"]).replace("Z", "+00:00"))
+            if match_at.tzinfo is None:
+                match_at = match_at.replace(tzinfo=timezone.utc)
+            if retention_cutoff <= match_at <= future_limit:
+                filtered_matches.append(record)
+        except (KeyError, TypeError, ValueError):
+            continue
+    upsert_matches = filtered_matches
 
     if not upsert_players:
         raise RuntimeError("Crawler could not fetch any valid player profiles")

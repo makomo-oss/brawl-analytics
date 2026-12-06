@@ -1,5 +1,4 @@
 """Compact live input for character pages, using the existing Tier calculations."""
-from functools import lru_cache
 from collections import OrderedDict
 from concurrent.futures import Future
 from copy import deepcopy
@@ -10,6 +9,9 @@ from fastapi import HTTPException
 
 _lock = RLock()
 _page_lock = RLock()
+_tier_cache: OrderedDict[tuple, dict] = OrderedDict()
+_tier_pending: dict[tuple, Future] = {}
+_TIER_LIMIT = 1024
 _pages = OrderedDict()
 _pending = {}
 _epoch = 0
@@ -25,23 +27,49 @@ def _compact(stats):
     return {key: stats[key] for key in _FIELDS if key in stats}
 
 
-@lru_cache(maxsize=1024)
-def _cached_tier(generation, cohort, kind=None, scope=None):
-    from app.routers import meta
-    data = meta.get_tier_list(type=cohort, sub_type=kind, id=scope)
-    return {**data, "characters": {name: _compact(stats)
-                                   for name, stats in data["characters"].items()}}
-
-
 def _tier(generation, cohort, kind=None, scope=None):
+    from app.routers import meta
+    key = (generation, cohort, kind, scope)
     with _lock:
-        return _cached_tier(generation, cohort, kind, scope)
+        cached = _tier_cache.get(key)
+        if cached is not None:
+            _tier_cache.move_to_end(key)
+            return cached
+        pending = _tier_pending.get(key)
+        owner = pending is None
+        if owner:
+            pending = Future()
+            _tier_pending[key] = pending
+        epoch = _epoch
+    if not owner:
+        return pending.result()
+    try:
+        data = meta.get_tier_list(type=cohort, sub_type=kind, id=scope)
+        compacted = {**data, "characters": {name: _compact(stats)
+                                            for name, stats in data["characters"].items()}}
+        with _lock:
+            if epoch == _epoch:
+                _tier_cache[key] = compacted
+                _tier_cache.move_to_end(key)
+                while len(_tier_cache) > _TIER_LIMIT:
+                    _tier_cache.popitem(last=False)
+        pending.set_result(compacted)
+        return compacted
+    except BaseException as exc:
+        if not pending.done():
+            pending.set_exception(exc)
+        raise
+    finally:
+        with _lock:
+            if _tier_pending.get(key) is pending:
+                del _tier_pending[key]
 
 
 def clear_cache():
-    with _lock:
-        _cached_tier.cache_clear()
     global _epoch
+    with _lock:
+        _tier_cache.clear()
+        _tier_pending.clear()
     with _page_lock:
         _epoch += 1
         _pages.clear()
@@ -51,10 +79,13 @@ def clear_cache():
 def snapshot(character_id=None):
     from app.routers import meta
     rows = meta._get_cached_macro_data(meta.get_db())
-    # A fresh database snapshot has a new identity, even when timestamps coincide.
+    with meta._MACRO_CACHE_LOCK:
+        macro_gen = meta._MACRO_CACHE_GENERATION
+        macro_ts = meta._MACRO_CACHE["timestamp"]
+    # A fresh database snapshot has a new generation/identity, even when timestamps coincide.
     with _page_lock:
         epoch = _epoch
-    generation = (epoch, id(rows), meta._MACRO_CACHE["timestamp"])
+    generation = (epoch, macro_gen, id(rows), macro_ts)
     key = (generation, meta._normalize_id(character_id) if character_id else None)
     with _page_lock:
         cached = _pages.get(key)
@@ -78,8 +109,9 @@ def snapshot(character_id=None):
                     _pages.popitem(last=False)
         pending.set_result(result)
         return deepcopy(result)
-    except Exception as exc:
-        pending.set_exception(exc)
+    except BaseException as exc:
+        if not pending.done():
+            pending.set_exception(exc)
         raise
     finally:
         with _page_lock:
@@ -90,8 +122,8 @@ def snapshot(character_id=None):
 def _build_snapshot(generation, character_id):
     from app.routers import meta
     overview = {cohort: _tier(generation, cohort) for cohort in ("global", "gachi")}
-    names = {name for data in overview.values() for name, stats in data["characters"].items()
-             if stats["total_matches"] > 0}
+    names = sorted({name for data in overview.values() for name, stats in data["characters"].items()
+                    if stats["total_matches"] > 0})
     if not names:
         raise HTTPException(503, "Character statistics are not available yet")
     name = next((name for name in names if meta._normalize_id(name) == meta._normalize_id(character_id)), None) if character_id else None

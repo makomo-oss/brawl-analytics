@@ -5,6 +5,7 @@ from app.database import get_db
 from app.services.player_profiles import profile_record
 from app.services.battle_records import clean_tag as normalize_player_tag, parse_battlelog
 from app.services.player_analysis import get_saved_player_analysis, invalidate_player_analysis
+from app.services.player_auto_sync import checked_tag
 import logging
 import asyncio
 import json
@@ -190,7 +191,16 @@ async def search_players(q: str = Query(..., min_length=1, max_length=64, descri
         db = get_db()
         escaped_q = _escape_like_pattern(clean_q)
         # Supabaseのilike検索（トロフィー数降順で上位10件）
-        res = db.table("players").select("player_tag, name, trophies, highest_trophies").not_.like("name", "Mock (Error:%").or_("unlocked_characters->>profile_status.is.null,unlocked_characters->>profile_status.neq.not_found").ilike("name", f"%{escaped_q}%").order("trophies", desc=True).limit(10).execute()
+        res = await asyncio.to_thread(
+            lambda: db.table("players")
+            .select("player_tag, name, trophies, highest_trophies")
+            .not_.like("name", "Mock (Error:%")
+            .or_("unlocked_characters->>profile_status.is.null,unlocked_characters->>profile_status.neq.not_found")
+            .ilike("name", f"%{escaped_q}%")
+            .order("trophies", desc=True)
+            .limit(10)
+            .execute()
+        )
         
         players = res.data or []
         if not players:
@@ -247,7 +257,10 @@ async def analyze_player(player_tag: str, days: int = Query(30, ge=7, le=60),
     if days not in (7, 30, 60):
         raise HTTPException(status_code=422, detail="分析期間は7日・30日・60日から選択してください。")
     try:
-        tag = normalize_player_tag(player_tag)
+        tag = checked_tag(player_tag)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="プレイヤータグの形式が不正です。")
+    try:
         return await asyncio.to_thread(get_saved_player_analysis, get_db(), tag,
                                        days=days, match_type=match_type, hero=hero,
                                        mode=mode, map_id=map_id)
@@ -256,13 +269,16 @@ async def analyze_player(player_tag: str, days: int = Query(30, ge=7, le=60),
         raise HTTPException(status_code=503, detail="保存済みの戦績を分析できませんでした。時間をおいて再試行してください。")
 
 
-@router.get("/{player_tag}/sync")
+@router.post("/{player_tag}/sync")
 async def sync_player(player_tag: str):
     """
     プレイヤータグから戦績や保有キャラを同期する
     """
     try:
-        clean_tag = normalize_player_tag(player_tag)
+        clean_tag = checked_tag(player_tag)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="プレイヤータグの形式が不正です。")
+    try:
         player_info, battlelog = await asyncio.gather(
             get_player(clean_tag), get_player_battlelog(clean_tag)
         )
@@ -284,12 +300,19 @@ async def sync_player(player_tag: str):
                 "battle_records_saved": saved}
     except HTTPException:
         raise
+    except BrawlAPIRateLimited as exc:
+        raise HTTPException(status_code=503, detail="ブロスタのAPIが混み合っています。時間をおいて再試行してください。") from exc
+    except BrawlBattlelogNotFound as exc:
+        raise HTTPException(status_code=404, detail="Battlelog not found") from exc
+    except BrawlAPIError as exc:
+        logger.warning("Sync upstream error: %s", exc)
+        raise HTTPException(status_code=502, detail="Failed to sync player") from exc
     except ValueError as e:
         if str(e) == "Player not found":
             raise HTTPException(status_code=404, detail="Player not found")
         raise HTTPException(status_code=500, detail="Failed to sync player")
-    except Exception as e:
-        logger.error(f"Sync error: {e}")
+    except Exception:
+        logger.exception("Sync error for %s", clean_tag)
         raise HTTPException(status_code=500, detail="Failed to sync player")
 
 def determine_battle_result(battle: dict) -> tuple[str, bool]:
@@ -336,7 +359,10 @@ async def get_dashboard(player_tag: str):
     - macro_map_stats の全件走査を廃止しインメモリキャッシュを活用
     """
     try:
-        clean_tag = normalize_player_tag(player_tag)
+        clean_tag = checked_tag(player_tag)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="プレイヤータグの形式が不正です。")
+    try:
         
         # 1. プレイヤー基本情報とバトルログを完全並列フェッチ (待ち時間半減)
         player_info, battlelog = await asyncio.gather(
@@ -502,7 +528,7 @@ async def get_dashboard(player_tag: str):
         try:
             from app.routers.meta import _get_cached_macro_data
             db = get_db()
-            macro_data = _get_cached_macro_data(db)
+            macro_data = await asyncio.to_thread(_get_cached_macro_data, db)
             char_totals: dict[str, dict[str, int]] = {}
             for row in macro_data:
                 if str(row.get("match_type", "")).startswith("gachi"):

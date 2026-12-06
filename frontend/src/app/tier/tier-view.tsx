@@ -94,6 +94,8 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
   const initialFaq = tierFaq(initialSummary, initialTierData, initialGachiSummary)
   const [tierData, setTierData] = useState<TierListData | null>(initialTierData)
   const [loading, setLoading] = useState(false)
+  const [tierError, setTierError] = useState("")
+  const [retryNonce, setRetryNonce] = useState(0)
   const [selectedChar, setSelectedChar] = useState<CharacterDetail | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [modalLoading, setModalLoading] = useState(false)
@@ -105,6 +107,10 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
   const [selectedId, setSelectedId] = useState("")
   const [charQuery, setCharQuery] = useState("")
   const [categories, setCategories] = useState<CategoryData>({ modes: [], maps: [] })
+  const subTypeRef = useRef(subType)
+  useEffect(() => {
+    subTypeRef.current = subType
+  }, [subType])
 
   // クライアントサイド・インメモリキャッシュ (0ms即時切り替え用)
   const dataCacheRef = useRef<Record<string, TierListData | CategoryData>>({
@@ -135,21 +141,19 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
           setCategories(cachedCats)
         }
         const data = (await fetchPublicStats(`${API_URL}/meta/categories?type=${selectedType}`)) as CategoryData
-        if (active) {
+        if (active && Array.isArray(data?.modes) && Array.isArray(data?.maps)) {
           dataCacheRef.current[cacheKey] = data
           setCategories(data)
 
-          setSubType((prevSubType) => {
-            setSelectedId((prevSelectedId) => {
-              if (prevSubType === "mode" && !data.modes.includes(prevSelectedId)) {
-                return data.modes.length > 0 ? data.modes[0] : ""
-              }
-              if (prevSubType === "map" && !data.maps.includes(prevSelectedId)) {
-                return data.maps.length > 0 ? data.maps[0] : ""
-              }
-              return prevSelectedId
-            })
-            return prevSubType
+          const currentSubType = subTypeRef.current
+          setSelectedId((prevSelectedId) => {
+            if (currentSubType === "mode" && !data.modes.includes(prevSelectedId)) {
+              return data.modes.length > 0 ? data.modes[0] : ""
+            }
+            if (currentSubType === "map" && !data.maps.includes(prevSelectedId)) {
+              return data.maps.length > 0 ? data.maps[0] : ""
+            }
+            return prevSelectedId
           })
         }
       } catch (err) {
@@ -168,8 +172,10 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
 
     if (cachedData) {
       setTierData(cachedData)
+      setTierError("")
       setLoading(false)
     } else {
+      setTierError("")
       setLoading(true)
     }
 
@@ -192,19 +198,24 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
         if (!active) return
         if (data) {
           setTierData(data)
+          setTierError("")
         } else if (!cachedData) {
           setTierData(null)
+          setTierError("ティア表のデータを取得できませんでした。時間をおいて再試行してください。")
         }
       } catch (err) {
         console.error(err)
-        if (active && !cachedData) setTierData(null)
+        if (active && !cachedData) {
+          setTierData(null)
+          setTierError("ティア表のデータを取得できませんでした。時間をおいて再試行してください。")
+        }
       } finally {
         if (active) setLoading(false)
       }
     }
     fetchTierList()
     return () => { active = false }
-  }, [selectedType, selectedRankTier, subType, selectedId])
+  }, [selectedType, selectedRankTier, subType, selectedId, retryNonce])
 
   useEffect(() => {
     if (!detailRequest) return
@@ -573,7 +584,19 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
           </div>
         ) : (
           <div className="grid gap-4">
-            {hasEmptyTierData ? (
+            {tierError && !tierData ? (
+              <div role="alert" className="flex flex-col items-center justify-center p-12 text-center border-2 border-dashed border-destructive/40 rounded-xl bg-card/50 space-y-3">
+                <AlertTriangle className="w-10 h-10 text-destructive/80" />
+                <p className="text-sm font-medium text-foreground">{tierError}</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce(n => n + 1)}
+                  className="inline-flex items-center justify-center rounded-lg border border-primary/40 bg-primary/15 px-4 py-2 text-sm font-bold text-primary hover:bg-primary/25 transition-colors"
+                >
+                  再試行
+                </button>
+              </div>
+            ) : hasEmptyTierData ? (
               <div className="flex flex-col items-center justify-center p-12 text-center border-2 border-dashed rounded-xl bg-card/50">
                 <AlertTriangle className="w-12 h-12 text-muted-foreground mb-4 opacity-50" />
                 <h3 className="text-xl font-bold text-foreground">まだデータがありません</h3>

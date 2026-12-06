@@ -90,6 +90,7 @@ def parse_battlelog(player_tag: str, items: list) -> tuple[list[dict], set[str]]
             match_at = parse_battle_time(battle_time)
             teams = battle.get("teams") or []
             players = battle.get("players") or []
+            found_player = False
             hero_used = "unknown"
             allies = []
             opponents = []
@@ -105,6 +106,7 @@ def parse_battlelog(player_tag: str, items: list) -> tuple[list[dict], set[str]]
                         brawler = (player.get("brawler") or {}).get("name") or "unknown"
                         if my_team:
                             if participant == tag:
+                                found_player = True
                                 hero_used = brawler
                             else:
                                 allies.append(brawler)
@@ -117,12 +119,13 @@ def parse_battlelog(player_tag: str, items: list) -> tuple[list[dict], set[str]]
                         participants.add(participant)
                     brawler = (player.get("brawler") or {}).get("name") or "unknown"
                     if participant == tag:
+                        found_player = True
                         hero_used = brawler
                     else:
                         opponents.append(brawler)
 
             # A battle without the requested player is not their observation.
-            if hero_used == "unknown":
+            if not found_player:
                 continue
 
             mode = raw_mode

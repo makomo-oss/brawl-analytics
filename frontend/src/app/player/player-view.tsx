@@ -277,7 +277,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   useEffect(() => {
     // Returning to a preserved tab must not restart the URL-triggered sync or
     // clear an in-progress club view. A changed query still loads its player.
-    if (appliedRouteTag.current === defaultTag) return
+    const normalizedCurrent = normalizeBrawlTag(appliedRouteTag.current || "")
+    const normalizedNext = normalizeBrawlTag(defaultTag || "")
+    if (appliedRouteTag.current === defaultTag || (normalizedCurrent && normalizedCurrent === normalizedNext)) return
     appliedRouteTag.current = defaultTag
     if (defaultTag) {
       const formattedTag = defaultTag.startsWith("#") ? defaultTag : `#${defaultTag}`
@@ -287,7 +289,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   }, [defaultTag])
 
   const handleSync = async (overrideTag?: string) => {
-    const rawInput = (overrideTag || playerTag || "").trim()
+    const rawInput = (overrideTag !== undefined ? overrideTag : playerTag || "").trim()
     if (!rawInput) return
 
     activeSyncAbortRef.current?.abort()
@@ -301,6 +303,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
     setErrorMsg(null)
     setClubData(null)
     setLoadingClub(false)
+    setModeFilter("all")
 
     try {
       let finalTag = rawInput
@@ -423,8 +426,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           // ignore
         }
       }
-      // URL を現在のタグで更新
+      // URL を現在のタグで更新（useSearchParams 再発火による二重フェッチを防ぐため先に記録）
       if (window.location.pathname === "/player") {
+        appliedRouteTag.current = cacheKey
         window.history.replaceState(window.history.state, '', `/player?tag=${encodeURIComponent(cacheKey)}`)
       }
     } catch (error: unknown) {
@@ -438,8 +442,8 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
     }
   }
 
-  const handleSyncClub = async (overrideTag?: string) => {
-    const rawInput = (overrideTag || clubInput || "").trim()
+  const handleSyncClub = async (overrideTag?: string, options?: { isTag?: boolean }) => {
+    const rawInput = (overrideTag !== undefined ? overrideTag : clubInput || "").trim()
     if (!rawInput) return
 
     activeSyncAbortRef.current?.abort()
@@ -457,8 +461,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
     try {
       let finalTag = rawInput
       const cleanInput = rawInput.replace(/^#+/, "").trim()
+      const treatAsTag = options?.isTag ?? (Boolean(overrideTag) || rawInput.startsWith("#"))
 
-      if (!overrideTag && !rawInput.startsWith("#")) {
+      if (!treatAsTag) {
         setLoadingClub(true)
         let searchSucceeded = false
         try {
@@ -890,11 +895,13 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                               type="button"
                               className="text-xs min-h-10 px-3 py-1.5 rounded-full font-semibold transition-all inline-flex items-center gap-1.5 bg-purple-500/15 text-purple-200 border border-purple-400/30 hover:bg-purple-500/25 hover:border-purple-300/60"
                               onClick={() => {
-                                const tagOrName = data.profile?.club_tag || data.profile?.club_name || "";
-                                if (!tagOrName) return;
+                                const clubTag = (data.profile?.club_tag || "").trim();
+                                const clubName = (data.profile?.club_name || "").trim();
+                                const target = clubTag || clubName;
+                                if (!target) return;
                                 setSearchMode("club");
-                                setClubInput(tagOrName);
-                                handleSyncClub(tagOrName);
+                                setClubInput(target);
+                                handleSyncClub(target, { isTag: Boolean(clubTag) });
                               }}
                               title="クリックしてクラブ詳細を表示"
                             >
@@ -1165,12 +1172,13 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                           <div className="flex flex-col gap-2">
                             {battle.my_team && battle.my_team.map((p: any, idx: number) => {
                               const bInfo = getBrawlerInfo(p.brawler);
-                              const isMe = (p.tag || "").replace(/^#+/, "").toUpperCase().replace(/O/g, "0") === data.player_tag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0");
+                              const participantTag = typeof p.tag === "string" ? p.tag.trim() : "";
+                              const isMe = Boolean(participantTag) && participantTag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0") === data.player_tag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0");
                               return (
                                 <div 
                                   key={idx} 
-                                  onClick={() => handleSync(p.tag)}
-                                  className={`flex items-center gap-2.5 sm:gap-3 p-1.5 rounded-xl transition-colors group cursor-pointer ${isMe ? 'bg-[#ffce00]/10 border border-[#ffce00]/30' : 'hover:bg-white/5 border border-transparent'}`}
+                                  onClick={participantTag ? () => handleSync(participantTag) : undefined}
+                                  className={`flex items-center gap-2.5 sm:gap-3 p-1.5 rounded-xl transition-colors group ${participantTag ? "cursor-pointer" : "cursor-default"} ${isMe ? 'bg-[#ffce00]/10 border border-[#ffce00]/30' : participantTag ? 'hover:bg-white/5 border border-transparent' : 'border border-transparent'}`}
                                 >
                                   <Avatar className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 shadow-sm transition-transform group-hover:scale-105 ${isMe ? 'border border-[#ffce00] ring-2 ring-[#ffce00]/25' : 'border border-white/15'}`}>
                                     <AvatarImage src={bInfo.imageUrl} />
@@ -1198,11 +1206,12 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                               <div key={t_idx} className="space-y-2">
                                 {Array.isArray(team) && team.map((p: any, idx: number) => {
                                   const bInfo = getBrawlerInfo(p.brawler);
+                                  const participantTag = typeof p.tag === "string" ? p.tag.trim() : "";
                                   return (
                                     <div 
                                       key={`${t_idx}-${idx}`} 
-                                      onClick={() => handleSync(p.tag)}
-                                      className="flex items-center gap-2.5 sm:gap-3 p-1.5 rounded-xl hover:bg-white/5 transition-colors group cursor-pointer border border-transparent"
+                                      onClick={participantTag ? () => handleSync(participantTag) : undefined}
+                                      className={`flex items-center gap-2.5 sm:gap-3 p-1.5 rounded-xl transition-colors group border border-transparent ${participantTag ? "hover:bg-white/5 cursor-pointer" : "cursor-default"}`}
                                     >
                                       <Avatar className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 border border-rose-400/30 shadow-sm transition-transform group-hover:scale-105">
                                         <AvatarImage src={bInfo.imageUrl} />

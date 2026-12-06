@@ -13,8 +13,10 @@ for (const row of catalogSeed) {
   BRAWLER_MAP[row.name.toLowerCase()] = { ja: row.nameJa, imageUrl: row.imageUrl, rarity: row.rarity }
 }
 
-export function getBrawlerRarity(name: string): BrawlerRarity | null {
-  return BRAWLER_MAP[name.trim().toLowerCase()]?.rarity || null
+export function getBrawlerRarity(name: unknown): BrawlerRarity | null {
+  if (!name || typeof name !== "string") return null
+  const key = name.trim().toLowerCase()
+  return Object.hasOwn(BRAWLER_MAP, key) ? (BRAWLER_MAP[key]?.rarity || null) : null
 }
 
 export function getBrawlerInfo(name: unknown): { nameJa: string; imageUrl: string } {
@@ -27,7 +29,7 @@ export function getBrawlerInfo(name: unknown): { nameJa: string; imageUrl: strin
   }
   
   const lowerName = trimmed.toLowerCase();
-  const info = BRAWLER_MAP[lowerName];
+  const info = Object.hasOwn(BRAWLER_MAP, lowerName) ? BRAWLER_MAP[lowerName] : undefined;
   if (info) {
     return {
       nameJa: info.ja || trimmed,
@@ -48,8 +50,10 @@ export function getBrawlerInfo(name: unknown): { nameJa: string; imageUrl: strin
  */
 export function getRankImage(rankValue: unknown): { name: string; url: string; tier: string } | null {
   try {
-    const num = Number(rankValue);
-    if (isNaN(num) || num <= 0) return null;
+    const rawNum = Number(rankValue);
+    if (!Number.isFinite(rawNum) || rawNum <= 0) return null;
+    const num = Math.floor(rawNum);
+    if (num <= 0) return null;
     if (num >= 19) return { name: "マスター", url: "https://cdn.brawlify.com/ranked/regular/Masters.png", tier: "" };
     
     const tiers = ["Bronze", "Silver", "Gold", "Diamond", "Mythic", "Legendary"];

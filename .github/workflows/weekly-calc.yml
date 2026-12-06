@@ -15,13 +15,15 @@ concurrency:
 jobs:
   calc-matrix:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
+          cache: 'pip'
           
       - name: Install dependencies
         run: |
@@ -56,4 +58,4 @@ jobs:
           RENDER_URL: ${{ secrets.RENDER_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl --fail --show-error --silent --retry 3 -X POST "$RENDER_URL/meta/clear-cache" -H "cron-secret: $CRON_SECRET"
+          curl --fail --show-error --silent --max-time 30 --retry 3 -X POST "$RENDER_URL/meta/clear-cache" -H "cron-secret: $CRON_SECRET"

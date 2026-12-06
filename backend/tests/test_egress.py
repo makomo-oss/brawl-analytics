@@ -135,15 +135,16 @@ def test_match_pagination_keeps_the_last_page():
 
     def handler(request):
         requests.append(request)
-        offset = int(request.url.params["offset"])
-        size = 1000 if offset == 0 else 1
-        return httpx.Response(200, json=[{"match_id": str(offset + i)} for i in range(size)])
+        cursor = request.url.params.get("match_id")
+        if cursor is None:
+            return httpx.Response(200, json=[{"match_id": f"{i:04d}"} for i in range(1000)])
+        return httpx.Response(200, json=[{"match_id": "1000"}])
 
     with database(handler) as db:
         result = daily_calc.fetch_recent_matches(db)
     assert len(result) == 1001
     assert result.iloc[-1]["match_id"] == "1000"
-    assert [r.url.params["offset"] for r in requests] == ["0", "1000"]
+    assert [r.url.params.get("match_id") for r in requests] == [None, "gt.0999"]
 
 
 def test_auto_heal_writes_no_returned_profiles(monkeypatch):

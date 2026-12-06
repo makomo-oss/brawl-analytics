@@ -94,7 +94,14 @@ export function sanitizePagePath(raw: string): string {
   const cleaned = cleanText(raw, false)
   if (!cleaned) return ""
   if (cleaned.startsWith("/")) {
-    return cleaned.startsWith("//") ? "" : cleaned.slice(0, CONTACT_LIMITS.pageUrlMax)
+    if (cleaned.startsWith("//") || cleaned.includes("\\")) return ""
+    try {
+      const resolved = new URL(cleaned, "https://example.invalid")
+      if (resolved.origin !== "https://example.invalid") return ""
+    } catch {
+      return ""
+    }
+    return cleaned.slice(0, CONTACT_LIMITS.pageUrlMax)
   }
   try {
     const parsed = new URL(cleaned)

@@ -48,13 +48,18 @@ export const COMPANION_FAQ: FaqItem[] = [
   { question: "無料で登録なしで使えますか？", answer: "はい。アカウント登録やログインは不要で、スマートフォン・PCのブラウザーからすべての機能を無料で利用できます。" },
 ]
 
+function positiveFinite(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null
+  return value
+}
+
 export function tierFaq(summary: TierSummary | null, data: TierListData | null | undefined, gachiSummary: TierSummary | null = null): FaqItem[] {
   const metrics: Record<string, unknown> = data?.metrics || {}
-  const minimum = Number(metrics.minimum_matches)
-  const windowDays = Number(metrics.analysis_window_days) || 60
-  const recent = Number(metrics.recent_window_days)
-  const winWeight = Number(metrics.win_weight)
-  const usageWeight = Number(metrics.usage_weight)
+  const minimum = positiveFinite(metrics.minimum_matches)
+  const windowDays = positiveFinite(metrics.analysis_window_days) ?? 60
+  const recent = positiveFinite(metrics.recent_window_days)
+  const winWeight = positiveFinite(metrics.win_weight)
+  const usageWeight = positiveFinite(metrics.usage_weight)
   const items: FaqItem[] = []
   if (summary) {
     const [first, second, third] = summary.top
@@ -69,10 +74,10 @@ export function tierFaq(summary: TierSummary | null, data: TierListData | null |
       links: [...[first, second, third].map(row => ({ href: `/brawlers/${row.slug}`, label: `${row.name}の評価` })), { href: "/companion", label: "BAN・ピックツール" }],
     })
   }
-  const weights = Number.isFinite(winWeight) && Number.isFinite(usageWeight) ? `勝率を${Math.round(winWeight * 100)}%、使用率を${Math.round(usageWeight * 100)}%の重みで組み合わせたスコア` : "勝率と使用率を組み合わせたスコア"
+  const weights = winWeight !== null && usageWeight !== null ? `勝率を${Math.round(winWeight * 100)}%、使用率を${Math.round(usageWeight * 100)}%の重みで組み合わせたスコア` : "勝率と使用率を組み合わせたスコア"
   items.push(
-    { question: "Tierはどのように決めていますか？", answer: `記録された対戦データから、同じモード・マップの平均と比べた勝ちやすさを中心に、${weights}で順位を付けています。試合数が少ないキャラは評価を控えめにし${Number.isFinite(minimum) ? `、${minimum}件未満のキャラは「データ不足」としてTierを付けません` : ""}。` },
-    { question: "どの期間のデータを集計していますか？", answer: `直近${windowDays}日のプレイヤー戦績を集計し${Number.isFinite(recent) ? `、特に直近${recent}日のデータを重視しています` : "ています"}。集計は1日2回（日本時間の4時ごろと16時ごろ）更新されます。` },
+    { question: "Tierはどのように決めていますか？", answer: `記録された対戦データから、同じモード・マップの平均と比べた勝ちやすさを中心に、${weights}で順位を付けています。試合数が少ないキャラは評価を控えめにし${minimum !== null ? `、${minimum}件未満のキャラは「データ不足」としてTierを付けません` : ""}。` },
+    { question: "どの期間のデータを集計していますか？", answer: `直近${windowDays}日のプレイヤー戦績を集計し${recent !== null ? `、特に直近${recent}日のデータを重視しています` : "ています"}。集計は1日2回（日本時間の4時ごろと16時ごろ）更新されます。` },
     { question: "全体Tierとガチバトル Tierの違いは？", answer: "全体Tierは記録されたすべての対戦が対象です。ガチバトル Tierはエリート以上のプレイヤーによるガチバトルだけを集計し、ランク帯・モード・マップ別にも絞り込めます。" },
   )
   return items
@@ -128,24 +133,28 @@ export function brawlerFaq(data: BrawlerPageData): FaqItem[] {
   if (type) {
     const cohort = data.cohorts[type]
     const stats = cohort.stats!
-    const rank = Number.isFinite(stats.rank_position) ? `（${stats.rank_position}位）` : ""
-    items.push({ question: `${name}は強いですか？`, answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。`, links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }] })
+    if (Number.isFinite(stats.win_rate) && Number.isFinite(stats.use_rate) && Number.isFinite(stats.total_matches)) {
+      const rank = Number.isFinite(stats.rank_position) ? `（${stats.rank_position}位）` : ""
+      items.push({ question: `${name}は強いですか？`, answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。`, links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }] })
+    }
     if (type === "global" && data.cohorts.gachi.stats?.sample_sufficient === true && data.cohorts.gachi.tier !== "N/A") {
       const gachi = data.cohorts.gachi
       const gStats = gachi.stats!
-      const gRank = Number.isFinite(gStats.rank_position) ? `（${gStats.rank_position}位）` : ""
-      items.push({
-        question: `${name}はガチバトルでも強いですか？`,
-        answer: `${COHORT_LABEL.gachi}では${name}はTier ${gachi.tier}${gRank}、勝率${gStats.win_rate.toFixed(1)}%・使用率${gStats.use_rate.toFixed(2)}%です（${gStats.total_matches.toLocaleString("ja-JP")}件）。マップや敵構成に応じた相性はピックツールでも確認できます。`,
-        links: [{ href: "/companion", label: "BAN・ピックツール" }],
-      })
+      if (Number.isFinite(gStats.win_rate) && Number.isFinite(gStats.use_rate) && Number.isFinite(gStats.total_matches)) {
+        const gRank = Number.isFinite(gStats.rank_position) ? `（${gStats.rank_position}位）` : ""
+        items.push({
+          question: `${name}はガチバトルでも強いですか？`,
+          answer: `${COHORT_LABEL.gachi}では${name}はTier ${gachi.tier}${gRank}、勝率${gStats.win_rate.toFixed(1)}%・使用率${gStats.use_rate.toFixed(2)}%です（${gStats.total_matches.toLocaleString("ja-JP")}件）。マップや敵構成に応じた相性はピックツールでも確認できます。`,
+          links: [{ href: "/companion", label: "BAN・ピックツール" }],
+        })
+      }
     }
   }
   const source = type || (data.cohorts.global.stats ? "global" : "gachi")
   const cohort = data.cohorts[source]
-  const counters = cohort.unfavorable.slice(0, 3)
+  const counters = cohort.unfavorable.filter(row => Number.isFinite(row.win_rate) && Number.isFinite(row.matches)).slice(0, 3)
   if (counters.length) items.push({ question: `${name}の対策・カウンター（苦手なキャラ）は？`, answer: `${cohort.matchupScope}の対戦データでは、${counters.map(row => `${row.nameJa}（敵にいる試合の補正勝率${row.win_rate.toFixed(1)}%・${row.matches.toLocaleString("ja-JP")}件）`).join("、")}が対策として有効なカウンター候補です。勝率は${name}側のチーム成績です。`, links: counters.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })) })
-  const maps = cohort.maps.slice(0, 3)
+  const maps = cohort.maps.filter(row => Number.isFinite(row.win_rate)).slice(0, 3)
   const mode = bestMode(data, source)
   if (maps.length) items.push({ question: `${name}のおすすめマップは？`, answer: `勝率の信頼区間の下限が高い順に、${maps.map(row => `${row.label}（勝率${row.win_rate.toFixed(1)}%）`).join("、")}がおすすめです。${mode ? `モード別では${mode.label}の成績が安定しています。` : ""}` })
   const allies = cohort.allies.slice(0, 3)

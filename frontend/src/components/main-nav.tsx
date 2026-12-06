@@ -6,8 +6,15 @@ import { ArenaNavigation } from "@/components/arena-navigation";
 
 export function MainNav() {
   const pathname = usePathname();
-  const [isVisible, setIsVisible] = useState(true);
+  const [hiddenPath, setHiddenPath] = useState<string | null>(null);
   const lastScrollY = useRef(0);
+  const pathnameRef = useRef(pathname);
+  const isVisible = hiddenPath !== pathname;
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    lastScrollY.current = window.scrollY || 0;
+  }, [pathname]);
 
   useEffect(() => {
     let frame = 0;
@@ -21,7 +28,8 @@ export function MainNav() {
           return;
         }
         const isAtBottom = maxScroll > 0 && currentScrollY >= maxScroll - 50;
-        setIsVisible(isAtBottom || currentScrollY <= lastScrollY.current || currentScrollY <= 48);
+        const shouldShow = isAtBottom || currentScrollY <= lastScrollY.current || currentScrollY <= 48;
+        setHiddenPath(shouldShow ? null : pathnameRef.current);
         lastScrollY.current = currentScrollY;
       });
     };

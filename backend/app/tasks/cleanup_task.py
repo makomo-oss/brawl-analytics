@@ -35,8 +35,16 @@ def _delete_expired_battles(db, threshold: str) -> dict:
         }).execute()
         batch_deleted = int(batch_response.data or 0)
         after = expired_count()
-        if batch_deleted <= 0 or after >= remaining:
+        deleted += max(0, batch_deleted)
+        if after == 0:
+            logger.info("%s-day cleanup completed: deleted %s observations.", ANALYSIS_WINDOW_DAYS, deleted)
+            return {"deleted_count": deleted, "remaining_expired": 0}
+        if batch_deleted <= 0 and after >= remaining:
             raise RuntimeError(f"{ANALYSIS_WINDOW_DAYS}-day cleanup made no progress")
-        deleted += batch_deleted
+        if after >= remaining:
+            raise RuntimeError(f"{ANALYSIS_WINDOW_DAYS}-day cleanup made no progress")
         remaining = after
+    if remaining == 0:
+        logger.info("%s-day cleanup completed: deleted %s observations.", ANALYSIS_WINDOW_DAYS, deleted)
+        return {"deleted_count": deleted, "remaining_expired": 0}
     raise RuntimeError(f"{ANALYSIS_WINDOW_DAYS}-day cleanup incomplete: {remaining} expired observations remain")

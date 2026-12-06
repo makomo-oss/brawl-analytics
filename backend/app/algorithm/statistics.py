@@ -81,52 +81,65 @@ def dynamic_tier_thresholds(scores: list[float]) -> tuple[tuple[float, str], ...
     cohorts remain stable. Thresholds are rounded to 1 decimal place to match
     displayed scores.
     """
-    count = len(scores)
+    finite_scores = [float(s) for s in scores if isinstance(s, (int, float)) and math.isfinite(s)]
+    count = len(finite_scores)
     if not count:
         eff_mean = TIER_PRIOR_MEAN
         eff_std = TIER_PRIOR_STD
     else:
-        mean = sum(scores) / count
-        variance = sum((score - mean) ** 2 for score in scores) / count
+        mean = sum(finite_scores) / count
+        variance = sum((score - mean) ** 2 for score in finite_scores) / count
         eff_mean = (count * mean + TIER_PRIOR_CHARS * TIER_PRIOR_MEAN) / (count + TIER_PRIOR_CHARS)
-        eff_std = max(
-            MIN_TIER_STD,
-            math.sqrt((count * variance + TIER_PRIOR_CHARS * (TIER_PRIOR_STD ** 2)) / (count + TIER_PRIOR_CHARS)),
-        )
+        pooled_variance = (
+            count * (variance + (mean - eff_mean) ** 2)
+            + TIER_PRIOR_CHARS * (TIER_PRIOR_STD ** 2 + (TIER_PRIOR_MEAN - eff_mean) ** 2)
+        ) / (count + TIER_PRIOR_CHARS)
+        eff_std = max(MIN_TIER_STD, math.sqrt(max(0.0, pooled_variance)))
     return tuple((round(eff_mean + z * eff_std, 1), name) for z, name in zip(DYNAMIC_TIER_Z, TIER_NAMES))
 
 
 def assign_tier(displayed_score: float, thresholds: tuple[tuple[float, str], ...]) -> str:
     """Assign a Tier using the 1-decimal displayed score so UI and Tier always match."""
+    if not isinstance(displayed_score, (int, float)) or not math.isfinite(displayed_score):
+        return "N/A"
     rounded = round(displayed_score, 1)
     return next((name for threshold, name in thresholds if rounded >= threshold), "D")
 
 
 def wilson_interval(wins: float, matches: float) -> tuple[float, float]:
-    if matches <= 0:
+    if (
+        not isinstance(wins, (int, float))
+        or not isinstance(matches, (int, float))
+        or not math.isfinite(wins)
+        or not math.isfinite(matches)
+        or matches <= 0
+    ):
         return 0.0, 1.0
-    p = min(max(wins / matches, 0), 1)
+    p = min(max(wins / matches, 0.0), 1.0)
     z = 1.96
     center = p + z * z / (2 * matches)
-    spread = z * math.sqrt(p * (1-p) / matches + z*z / (4*matches*matches))
-    denominator = 1 + z*z / matches
-    return (center-spread)/denominator, (center+spread)/denominator
+    spread = z * math.sqrt(max(0.0, p * (1 - p) / matches + z * z / (4 * matches * matches)))
+    denominator = 1 + z * z / matches
+    low = max(0.0, min(1.0, (center - spread) / denominator))
+    high = max(0.0, min(1.0, (center + spread) / denominator))
+    return low, high
 
 
 def battle_identity(item: dict) -> str | None:
     """Observer-independent identity for newly acquired logs, including participants."""
     battle = item.get("battle") or {}
-    teams = battle.get("teams") or [[p] for p in battle.get("players", [])]
+    teams = battle.get("teams") or [[p] for p in (battle.get("players") or [])]
     if not item.get("battleTime") or not teams:
         return None
     participants = []
     for team in teams:
         members = []
         for player in team:
-            tag = (player.get("tag") or "").replace("%23", "#").replace("#", "").upper()
+            tag = str(player.get("tag") or "").replace("%23", "#").replace("#", "").strip().upper().replace("O", "0")
             if not tag:
                 return None
-            members.append((tag, (player.get("brawler") or {}).get("name", "")))
+            brawler_name = (player.get("brawler") or {}).get("name") or ""
+            members.append((tag, brawler_name))
         participants.append(sorted(members))
     identity = [item["battleTime"], item.get("event"), battle.get("type"),
                 battle.get("mode"), sorted(participants)]

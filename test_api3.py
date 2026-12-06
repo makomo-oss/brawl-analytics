@@ -14,7 +14,7 @@ async def main():
     headers = {"Authorization": f"Bearer {BRAWL_API_TOKEN}"}
     
     proxy = BRAWL_API_PROXY if BRAWL_API_PROXY else None
-    async with httpx.AsyncClient(proxy=proxy, verify=False, timeout=10.0) as client:
+    async with httpx.AsyncClient(proxy=proxy, verify=True, timeout=10.0) as client:
         try:
             response = await client.get(url, headers=headers)
             if response.status_code == 200:

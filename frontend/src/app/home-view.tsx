@@ -25,7 +25,7 @@ import { characterDetailUrl, initialMatchup, type InitialMatchups } from "@/lib/
 import { fetchPublicStats, getCachedPublicStats } from "@/lib/public-stats-cache";
 import { tierSummary } from "@/lib/page-insights";
 import { DataSummary } from "@/components/data-summary";
-import { isValidBrawlTagFormat } from "@/lib/brawl-tag";
+import { isValidBrawlTagFormat, normalizeBrawlTag } from "@/lib/brawl-tag";
 
 interface RecentSearch {
   tag: string;
@@ -149,8 +149,9 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
 
     // 1. タグまたは候補が直接指定された場合
     if (overrideTag) {
-      const cleanTag = overrideTag.startsWith("#") ? overrideTag : `#${overrideTag}`;
-      const urlTag = overrideTag.replace(/^#/, "");
+      const normalized = normalizeBrawlTag(overrideTag);
+      if (!normalized) return;
+      const cleanTag = `#${normalized}`;
 
       // 履歴保存
       try {
@@ -165,17 +166,21 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       }
 
       setCandidateModalOpen(false);
-      router.push(`/player?tag=${encodeURIComponent(urlTag)}`);
+      router.push(`/player?tag=${encodeURIComponent(normalized)}`);
       return;
     }
 
     const raw = searchInput.trim();
     if (!raw) return;
 
-    // 2. 入力が '#' から始まる場合は直接タグ検索
+    // 2. 入力が '#' から始まる場合は直接タグ検索（形式検証付き）
     if (raw.startsWith("#")) {
-      const cleanTag = raw;
-      const urlTag = raw.replace(/^#/, "");
+      const normalized = normalizeBrawlTag(raw);
+      if (!normalized || !isValidBrawlTagFormat(normalized)) {
+        setSearchError("有効なプレイヤータグ（#の後に3〜15文字の英数字）を入力してください。");
+        return;
+      }
+      const cleanTag = `#${normalized}`;
       try {
         const updated = [
           { tag: cleanTag, name: cleanTag },
@@ -184,7 +189,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         setRecentSearches(updated);
         localStorage.setItem("burolabo_recent_searches", JSON.stringify(updated));
       } catch {}
-      router.push(`/player?tag=${encodeURIComponent(urlTag)}`);
+      router.push(`/player?tag=${encodeURIComponent(normalized)}`);
       return;
     }
 
@@ -192,28 +197,30 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
     setIsSearching(true);
     try {
       const res = await fetch(`${API_URL}/player/search?q=${encodeURIComponent(raw)}`);
-      if (res.ok) {
-        const list = await res.json();
-        if (Array.isArray(list) && list.length > 0) {
-          if (list.length === 1) {
-            // 候補が1件のみの場合は即座にそのプレイヤーへジャンプ
-            const p = list[0];
-            const pTag = p.player_tag || p.tag || raw;
-            handleSearch(pTag, p.name);
-            return;
-          } else {
-            // 複数件ヒットした場合は候補一覧モーダルを表示
-            setCandidates(list);
-            setCandidateModalOpen(true);
-            setIsSearching(false);
-            return;
-          }
+      if (!res.ok) {
+        setSearchError("検索に失敗しました。時間をおいて再試行するか、#から始まるプレイヤータグを入力してください。");
+        return;
+      }
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0) {
+        if (list.length === 1) {
+          // 候補が1件のみの場合は即座にそのプレイヤーへジャンプ
+          const p = list[0];
+          const pTag = p.player_tag || p.tag || raw;
+          handleSearch(pTag, p.name);
+          return;
+        } else {
+          // 複数件ヒットした場合は候補一覧モーダルを表示
+          setCandidates(list);
+          setCandidateModalOpen(true);
+          setIsSearching(false);
+          return;
         }
       }
 
       // 候補が0件の場合: 有効なタグ文字種(3-15文字)に一致する場合のみタグとして試行
       if (isValidBrawlTagFormat(raw)) {
-        handleSearch(raw, `#${raw}`);
+        handleSearch(raw, `#${normalizeBrawlTag(raw)}`);
         return;
       }
 

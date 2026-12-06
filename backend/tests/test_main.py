@@ -118,7 +118,7 @@ def test_auto_sync_runs_synchronously_and_requires_secret(monkeypatch):
     ok = client.post("/api/cron/auto-sync", headers={"auto-sync-secret": "test-auto-sync-secret"})
     assert ok.status_code == 200
     assert ok.json() == {"status": "completed", "players": 2, "saved": 3, "completed": 2}
-    assert seen["timeout_seconds"] == 75.0
+    assert seen["timeout_seconds"] == 45.0
 
 
 def test_run_batch_sync_mode_returns_final_status(monkeypatch):

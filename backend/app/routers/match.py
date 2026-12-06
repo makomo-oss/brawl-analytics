@@ -1,18 +1,23 @@
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from app.algorithm.recommender import recommend_picks
-from app.algorithm.simulator import simulate_if
 
 router = APIRouter(prefix="/match", tags=["Match"])
 
+BrawlerId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
 class PickRequest(BaseModel):
-    map_id: str
-    mode: str
-    allies: list[str]
-    opponents: list[str]
-    bans: list[str] = Field(default_factory=list)
+    map_id: str = Field(..., min_length=1, max_length=100)
+    mode: str = Field(..., min_length=1, max_length=64)
+    allies: list[BrawlerId] = Field(default_factory=list, max_length=5)
+    opponents: list[BrawlerId] = Field(default_factory=list, max_length=5)
+    bans: list[BrawlerId] = Field(default_factory=list, max_length=12)
     pick_turn: int = Field(ge=1, le=6)
     is_proxy_pick: bool
+
 
 @router.post("/recommend")
 def get_recommendations(req: PickRequest):
@@ -21,10 +26,7 @@ def get_recommendations(req: PickRequest):
     )
     return {"recommendations": recs}
 
+
 @router.get("/{match_id}/simulate")
 def get_simulation(match_id: str):
-    from app.database import get_db
-    result = get_db().table("match_raw_history").select("*").eq("match_id", match_id).limit(1).execute()
-    if not result.data:
-        raise HTTPException(status_code=404, detail="Match not found")
     raise HTTPException(status_code=501, detail="勝率改善シミュレーションは未検証のため提供していません")

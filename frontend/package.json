@@ -23,7 +23,8 @@
     "test:page-insights": "node scripts/test-page-insights.mjs",
     "test:translations-brawlers": "node scripts/test-translations-and-brawlers.mjs",
     "test:map-directory": "node scripts/test-map-directory.mjs",
-    "test:contact": "node scripts/test-contact-form.mjs"
+    "test:contact": "node scripts/test-contact-form.mjs",
+    "test:issues-16-23": "node scripts/test-issues-16-to-23.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -33,9 +34,7 @@
     "next": "16.2.10",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "shadcn": "^4.13.0",
-    "tailwind-merge": "^3.6.0",
-    "tw-animate-css": "^1.4.0"
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261004.1",
@@ -46,7 +45,9 @@
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
+    "shadcn": "^4.13.0",
     "tailwindcss": "^4",
+    "tw-animate-css": "^1.4.0",
     "typescript": "^5",
     "wrangler": "^4.147.0"
   }

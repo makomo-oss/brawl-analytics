@@ -15,11 +15,21 @@ const destinations = [
   { href: "/companion", label: "ピック支援", icon: Swords },
 ];
 
+function normalizePathname(pathname: string) {
+  if (!pathname || pathname === "/") return "/";
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
+function matchesRoute(pathname: string, prefix: string) {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
 function isCurrent(href: string, pathname: string) {
-  if (href === "/") return pathname === "/";
-  if (href === "/player") return pathname.startsWith("/player") || pathname.startsWith("/dashboard");
-  if (href === "/tier") return pathname === "/tier" || pathname === "/tier-list" || pathname.startsWith("/modes") || pathname.startsWith("/maps");
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const clean = normalizePathname(pathname);
+  if (href === "/") return clean === "/";
+  if (href === "/player") return matchesRoute(clean, "/player") || matchesRoute(clean, "/dashboard");
+  if (href === "/tier") return matchesRoute(clean, "/tier") || matchesRoute(clean, "/tier-list") || matchesRoute(clean, "/modes") || matchesRoute(clean, "/maps");
+  return matchesRoute(clean, href);
 }
 
 function Destination({ item, pathname, mobile = false }: { item: typeof destinations[number]; pathname: string; mobile?: boolean }) {
@@ -34,8 +44,10 @@ function Destination({ item, pathname, mobile = false }: { item: typeof destinat
 }
 
 export function ArenaNavigation({ pathname, visible }: { pathname: string; visible: boolean }) {
-  const desktop = useArenaTabIndicator(pathname);
-  const mobile = useArenaTabIndicator(pathname);
+  const cleanPath = normalizePathname(pathname);
+  const desktop = useArenaTabIndicator(cleanPath);
+  const mobile = useArenaTabIndicator(cleanPath);
+  const isContact = cleanPath === "/contact";
   return <>
     <a href="#main-content" className="arena-skip-link">メインコンテンツへ</a>
     <header className={`arena-site-header${visible ? "" : " is-hidden"}`}>
@@ -46,17 +58,17 @@ export function ArenaNavigation({ pathname, visible }: { pathname: string; visib
         </Link>
         <nav ref={desktop.navigation} className="arena-site-tabbar" aria-label="メインナビゲーション">
           <span ref={desktop.indicator} className="arena-nav-indicator arena-desktop-indicator" aria-hidden="true" />
-          {destinations.map(item => <Destination key={item.href} item={item} pathname={pathname} />)}
+          {destinations.map(item => <Destination key={item.href} item={item} pathname={cleanPath} />)}
         </nav>
         <Link
           href="/contact"
-          className={`arena-header-contact${pathname === "/contact" ? " is-active" : ""}`}
-          aria-current={pathname === "/contact" ? "page" : undefined}
+          className={`arena-header-contact${isContact ? " is-active" : ""}`}
+          aria-current={isContact ? "page" : undefined}
           aria-label="お問い合わせ・要望"
           onClick={() => {
-            if (pathname && pathname !== "/contact") {
+            if (cleanPath && !isContact) {
               try {
-                window.sessionStorage.setItem(CONTACT_FROM_STORAGE_KEY, pathname);
+                window.sessionStorage.setItem(CONTACT_FROM_STORAGE_KEY, cleanPath);
               } catch {
                 // Ignore storage restrictions.
               }

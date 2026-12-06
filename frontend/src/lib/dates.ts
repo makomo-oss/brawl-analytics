@@ -1,7 +1,9 @@
-// Aggregate timestamps are UTC; older rows omit the zone suffix.
+// Aggregate timestamps are UTC; older rows omit the zone suffix or use space separators.
 export const normalizeDate = (date: string | null | undefined) => {
-  if (!date) return null
-  const stamp = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(date) ? date : `${date}Z`)
+  if (!date || typeof date !== "string") return null
+  const trimmed = date.trim().replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/, "$1T$2")
+  if (!trimmed) return null
+  const stamp = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed) ? trimmed : `${trimmed}Z`)
   return Number.isFinite(stamp) ? new Date(stamp).toISOString() : null
 }
 

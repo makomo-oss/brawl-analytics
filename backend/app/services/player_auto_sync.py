@@ -3,15 +3,17 @@ import asyncio
 import hashlib
 import logging
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 
 from app.database import get_db
 from app.services.battle_records import clean_tag, parse_battlelog, parse_battle_time
-from app.services.brawl_api import get_player_battlelog
+from app.services.brawl_api import BrawlAPIRateLimited, get_player_battlelog, is_rate_limited
 from app.services.player_analysis import invalidate_player_analysis
 
 logger = logging.getLogger(__name__)
 _run_lock = asyncio.Lock()
+_db_op_lock = threading.Lock()
 STATUS_COLUMNS = "last_sync_at,next_sync_at,interval_minutes,last_new_matches,last_error,gap_detected_at"
 
 
@@ -118,34 +120,73 @@ async def run_auto_sync_task(timeout_seconds: float = 120.0) -> dict:
     if _run_lock.locked():
         return {"status": "busy"}
     async with _run_lock:
+        if is_rate_limited():
+            return {"status": "rate_limited", "players": 0, "saved": 0, "completed": 0}
         db = get_db()
-        jobs = (await asyncio.to_thread(lambda: db.rpc("claim_player_auto_sync", {"p_limit": 50}).execute())).data or []
-        semaphore = asyncio.Semaphore(3)
+        cancelled = threading.Event()
+        rate_limited = threading.Event()
+        jobs: list[dict] = []
 
-        async def collect(job):
-            async with semaphore:
-                try:
-                    if not await asyncio.to_thread(_still_enabled, db, job):
-                        return None
-                    log = await get_player_battlelog(job["player_tag"])
-                    items = log.get("items")
-                    if not isinstance(items, list):
-                        raise ValueError("Malformed battle log")
-                    return await asyncio.to_thread(_save_collection, db, job, items, datetime.now(timezone.utc))
-                except Exception:
-                    logger.exception("Automatic battle collection failed for %s", job["player_tag"])
-                    try:
-                        await asyncio.to_thread(_save_error, db, job)
-                    except Exception:
-                        logger.exception("Failed to schedule automatic collection retry")
+        def _serialized_db(fn, *args):
+            # Serialize synchronous supabase-py client operations across worker threads
+            # and skip writes if the outer task already timed out.
+            with _db_op_lock:
+                if cancelled.is_set():
                     return None
+                return fn(*args)
+
+        async def _execute_run() -> dict:
+            nonlocal jobs
+            claimed = await asyncio.to_thread(
+                _serialized_db,
+                lambda: db.rpc("claim_player_auto_sync", {"p_limit": 50}).execute(),
+            )
+            jobs = (claimed.data if claimed is not None else None) or []
+            semaphore = asyncio.Semaphore(3)
+
+            async def collect(job):
+                async with semaphore:
+                    if cancelled.is_set() or rate_limited.is_set() or is_rate_limited():
+                        return None
+                    try:
+                        enabled = await asyncio.to_thread(_serialized_db, _still_enabled, db, job)
+                        if not enabled or cancelled.is_set() or rate_limited.is_set():
+                            return None
+                        log = await get_player_battlelog(job["player_tag"])
+                        items = log.get("items")
+                        if not isinstance(items, list):
+                            raise ValueError("Malformed battle log")
+                        if cancelled.is_set():
+                            return None
+                        return await asyncio.to_thread(
+                            _serialized_db, _save_collection, db, job, items, datetime.now(timezone.utc)
+                        )
+                    except BrawlAPIRateLimited:
+                        rate_limited.set()
+                        logger.warning("Automatic battle collection paused due to global rate limit")
+                        return None
+                    except Exception:
+                        if cancelled.is_set():
+                            return None
+                        logger.exception("Automatic battle collection failed for %s", job["player_tag"])
+                        try:
+                            await asyncio.to_thread(_serialized_db, _save_error, db, job)
+                        except Exception:
+                            logger.exception("Failed to schedule automatic collection retry")
+                        return None
+
+            results = await asyncio.gather(*(collect(job) for job in jobs))
+            status = "rate_limited" if rate_limited.is_set() else "completed"
+            return {
+                "status": status,
+                "players": len(jobs),
+                "saved": sum(r["saved"] for r in results if r),
+                "completed": sum(r is not None for r in results),
+            }
 
         try:
-            async with asyncio.timeout(timeout_seconds):
-                results = await asyncio.gather(*(collect(job) for job in jobs))
-        except TimeoutError:
+            return await asyncio.wait_for(_execute_run(), timeout=timeout_seconds)
+        except (TimeoutError, asyncio.TimeoutError):
+            cancelled.set()
             # Expiring DB leases recover unfinished jobs without disabling their subscriptions.
             return {"status": "retrying", "players": len(jobs)}
-        return {"status": "completed", "players": len(jobs),
-                "saved": sum(r["saved"] for r in results if r),
-                "completed": sum(r is not None for r in results)}

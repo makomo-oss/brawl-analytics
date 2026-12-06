@@ -8,8 +8,9 @@ from app.config import BRAWL_API_TOKEN, BRAWL_API_PROXY, BRAWL_API_BASE_URL
 
 logger = logging.getLogger(__name__)
 
-# シングルトン HTTP クライアントの参照
+# シングルトン HTTP クライアントの参照（イベントループ単位で整合を保つ）
 _http_client: httpx.AsyncClient | None = None
+_http_client_loop: asyncio.AbstractEventLoop | None = None
 _rate_limited_until = 0.0
 
 def get_http_client() -> httpx.AsyncClient:
@@ -19,8 +20,20 @@ def get_http_client() -> httpx.AsyncClient:
     Why: リクエスト毎に AsyncClient を生成・破棄すると毎回 TCP/TLS ハンドシェイク（50-200ms）
     が発生するため、永続的な接続プールを再利用してレイテンシを最小化する。
     """
-    global _http_client
-    if _http_client is None or _http_client.is_closed:
+    global _http_client, _http_client_loop
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    loop_changed = (
+        _http_client_loop is not None
+        and (
+            _http_client_loop.is_closed()
+            or (current_loop is not None and _http_client_loop is not current_loop)
+        )
+    )
+    if _http_client is None or _http_client.is_closed or loop_changed:
         proxy = BRAWL_API_PROXY if BRAWL_API_PROXY else None
         limits = httpx.Limits(max_keepalive_connections=20, max_connections=50, keepalive_expiry=30.0)
         timeout = httpx.Timeout(connect=3.0, read=8.0, write=3.0, pool=3.0)
@@ -30,14 +43,17 @@ def get_http_client() -> httpx.AsyncClient:
             timeout=timeout,
             limits=limits
         )
+        _http_client_loop = current_loop
     return _http_client
 
 async def close_http_client() -> None:
     """シャットダウン時に HTTP クライアントを安全にクローズする"""
-    global _http_client
-    if _http_client is not None and not _http_client.is_closed:
-        await _http_client.aclose()
-        _http_client = None
+    global _http_client, _http_client_loop
+    client = _http_client
+    _http_client = None
+    _http_client_loop = None
+    if client is not None and not client.is_closed:
+        await client.aclose()
 
 class BrawlAPIError(RuntimeError):
     """The upstream service failed; never substitute synthetic production data."""

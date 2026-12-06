@@ -48,13 +48,13 @@ export const modeTranslations: Record<string, string> = {
 };
 
 export function translateMode(modeName: string): string {
-  if (!modeName) return "不明";
-  if (modeTranslations[modeName]) return modeTranslations[modeName];
+  if (!modeName || typeof modeName !== "string") return "不明";
+  if (Object.hasOwn(modeTranslations, modeName)) return modeTranslations[modeName];
   
   // キャメルケース化/スネークケース正規化マッピング
   const cleanKey = modeName.replace(/[\s_\-]/g, "").toLowerCase();
   for (const [k, v] of Object.entries(modeTranslations)) {
-    if (k.toLowerCase() === cleanKey) return v;
+    if (k.replace(/[\s_\-]/g, "").toLowerCase() === cleanKey) return v;
   }
   
   return modeName;
@@ -399,12 +399,12 @@ const normalizedMapTranslations: Record<string, string> = {};
 
 for (const [key, value] of Object.entries(mapTranslations)) {
   lowerCaseMapTranslations[key.toLowerCase()] = value;
-  const normKey = key.toLowerCase().replace(/[\s_\-']/g, "");
+  const normKey = key.toLowerCase().replace(/[\s_\-'’]/g, "");
   normalizedMapTranslations[normKey] = value;
 }
 
 export function translateMap(mapName: string): string {
-  if (!mapName) return "";
+  if (!mapName || typeof mapName !== "string") return "";
   
   // gachi_ 接頭辞のストリップ
   let cleanName = mapName.trim();
@@ -413,59 +413,59 @@ export function translateMap(mapName: string): string {
   }
   
   // 完全一致
-  if (mapTranslations[cleanName]) return mapTranslations[cleanName];
+  if (Object.hasOwn(mapTranslations, cleanName)) return mapTranslations[cleanName];
   
   // 小文字一致
   const lowerName = cleanName.toLowerCase();
-  if (lowerCaseMapTranslations[lowerName]) return lowerCaseMapTranslations[lowerName];
+  if (Object.hasOwn(lowerCaseMapTranslations, lowerName)) return lowerCaseMapTranslations[lowerName];
   
   // 記号・スペース除去正規化一致
-  const normKey = lowerName.replace(/[\s_\-']/g, "");
-  if (normalizedMapTranslations[normKey]) return normalizedMapTranslations[normKey];
+  const normKey = lowerName.replace(/[\s_\-'’]/g, "");
+  if (Object.hasOwn(normalizedMapTranslations, normKey)) return normalizedMapTranslations[normKey];
   
   return cleanName;
 }
 
+const MODE_ICON_MAP: Record<string, string> = {
+  "gemgrab": "48000000",
+  "heist": "48000002",
+  "bounty": "48000003",
+  "brawlball": "48000005",
+  "soloshowdown": "48000006",
+  "duoshowdown": "48000009",
+  "trioshowdown": "48000038",
+  "hotzone": "48000017",
+  "knockout": "48000020",
+  "basketbrawl": "48000022",
+  "volleybrawl": "48000023",
+  "duels": "48000024",
+  "wipeout": "48000025",
+  "payload": "48000026",
+  "hunters": "48000028",
+  "wipeout5v5": "48000031",
+  "brawlball5v5": "48000032",
+  "gemgrab5v5": "48000033",
+  "knockout5v5": "48000035",
+  "paintbrawl": "48000037",
+  "drumroll": "48000039",
+  "bombheist": "48000070",
+  "deathmatch": "48000025",
+  "deathmatch5v5": "48000031",
+  "gungame": "48000039",
+  "huntersurvivor": "48000083",
+  "killconfirmed": "48000040",
+  "loadedshowdown": "48000072",
+  "loadedduoshowdown": "48000078",
+  "megashowdown": "48000006",
+  "megaduoshowdown": "48000009",
+  "treasurehunt": "48000056"
+};
+
 export function getModeIconUrl(mode: string, fallback = true) {
-  if (!mode) return ""
+  if (!mode || typeof mode !== "string") return ""
   const normalizedMode = mode.replace(/[\s\-_]/g, '').toLowerCase()
   
-  const MODE_ICON_MAP: Record<string, string> = {
-    "gemgrab": "48000000",
-    "heist": "48000002",
-    "bounty": "48000003",
-    "brawlball": "48000005",
-    "soloshowdown": "48000006",
-    "duoshowdown": "48000009",
-    "trioshowdown": "48000038",
-    "hotzone": "48000017",
-    "knockout": "48000020",
-    "basketbrawl": "48000022",
-    "volleybrawl": "48000023",
-    "duels": "48000024",
-    "wipeout": "48000025",
-    "payload": "48000026",
-    "hunters": "48000028",
-    "wipeout5v5": "48000031",
-    "brawlball5v5": "48000032",
-    "gemgrab5v5": "48000033",
-    "knockout5v5": "48000035",
-    "paintbrawl": "48000037",
-    "drumroll": "48000039",
-    "bombheist": "48000070",
-    "deathmatch": "48000025",
-    "deathmatch5v5": "48000031",
-    "gungame": "48000039",
-    "huntersurvivor": "48000083",
-    "killconfirmed": "48000040",
-    "loadedshowdown": "48000072",
-    "loadedduoshowdown": "48000078",
-    "megashowdown": "48000006",
-    "megaduoshowdown": "48000009",
-    "treasurehunt": "48000056"
-  }
-  
-  let iconId = MODE_ICON_MAP[normalizedMode]
+  let iconId = Object.hasOwn(MODE_ICON_MAP, normalizedMode) ? MODE_ICON_MAP[normalizedMode] : undefined
   if (!iconId && !fallback) return ""
   if (!iconId) {
     if (normalizedMode.includes("showdown")) {

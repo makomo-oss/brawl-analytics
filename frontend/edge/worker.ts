@@ -16,8 +16,14 @@ import { handleContactRequest, type ContactEnv } from "./contact-api"
 
 // Non-HTML documents generated from the same snapshot and cache as pages.
 const TEXT_TYPES: Record<string, string> = { "/sitemap.xml": "application/xml; charset=utf-8", "/llms.txt": "text/plain; charset=utf-8", "/llms-full.txt": "text/plain; charset=utf-8" }
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
 const contentType = (path: string) => TEXT_TYPES[path] || "text/html; charset=utf-8"
-const extraHeaders = (path: string): Record<string, string> => path.startsWith("/llms") ? { "X-Robots-Tag": "noindex" } : {}
+const extraHeaders = (path: string): Record<string, string> => path.startsWith("/llms") ? { ...SECURITY_HEADERS, "X-Robots-Tag": "noindex" } : { ...SECURITY_HEADERS }
 function textBody(path: string, index: BrawlerSnapshot, conditions: ConditionIndex) {
   if (Array.isArray(index.catalog)) applyBrawlerCatalog({ brawlers: index.catalog }, { notify: false })
   return path === "/sitemap.xml" ? xml(index, conditions) : path === "/llms.txt" ? llmsTxt(index) : llmsFullTxt(index, conditions)
@@ -25,6 +31,9 @@ function textBody(path: string, index: BrawlerSnapshot, conditions: ConditionInd
 
 const FRESH_SECONDS = 300
 const STALE_SECONDS = 86400
+const MAP_CATEGORIES_TTL_MS = 30_000
+const inFlightInputs = new Map<string, Promise<BrawlerSnapshot>>()
+const inFlightMapCategories = new Map<string, Promise<{ type: "global" | "gachi"; maps: { mode: string; id: string }[] }[]>>()
 
 async function readJson(response: Response): Promise<unknown> {
   if (!response.ok || !response.body) throw new Error(`Statistics API returned ${response.status}`)
@@ -71,13 +80,43 @@ async function api(env: Env, path: string, signal = AbortSignal.timeout(45_000))
   throw new Error("Statistics fetch failed")
 }
 
-async function inputs(env: Env, signal: AbortSignal) {
-  const [index, catalog] = await Promise.all([api(env, "/meta/brawler-pages", signal), api(env, "/meta/brawlers", signal)])
-  validateSnapshot(index)
-  const rows = catalog && typeof catalog === "object" && "brawlers" in catalog ? catalog.brawlers : null
-  if (!Array.isArray(rows) || rows.some(row => !row || typeof row.name !== "string" || typeof row.nameJa !== "string" || typeof row.imageUrl !== "string")) throw new Error("Invalid character catalog")
-  index.catalog = rows
-  return index
+function cloneSnapshotForManifest(source: BrawlerSnapshot): BrawlerSnapshot {
+  return {
+    ...source,
+    contexts: {
+      global: { modes: { ...source.contexts.global.modes }, maps: { ...source.contexts.global.maps } },
+      gachi: { modes: { ...source.contexts.gachi.modes }, maps: { ...source.contexts.gachi.maps } },
+    },
+    mapModes: source.mapModes
+      ? { global: { ...source.mapModes.global }, gachi: { ...source.mapModes.gachi } }
+      : { global: {}, gachi: {} },
+    contextUpdatedAt: source.contextUpdatedAt
+      ? {
+          global: { modes: { ...source.contextUpdatedAt.global.modes }, maps: { ...source.contextUpdatedAt.global.maps } },
+          gachi: { modes: { ...source.contextUpdatedAt.gachi.modes }, maps: { ...source.contextUpdatedAt.gachi.maps } },
+        }
+      : { global: { modes: {}, maps: {} }, gachi: { modes: {}, maps: {} } },
+  }
+}
+
+async function inputs(env: Env, signal: AbortSignal): Promise<BrawlerSnapshot> {
+  const key = env.NEXT_PUBLIC_API_URL || ""
+  const existing = inFlightInputs.get(key)
+  if (existing) return cloneSnapshotForManifest(await existing)
+  const task = (async () => {
+    const [index, catalog] = await Promise.all([api(env, "/meta/brawler-pages", signal), api(env, "/meta/brawlers", signal)])
+    validateSnapshot(index)
+    const rows = catalog && typeof catalog === "object" && "brawlers" in catalog ? catalog.brawlers : null
+    if (!Array.isArray(rows) || rows.some(row => !row || typeof row.name !== "string" || typeof row.nameJa !== "string" || typeof row.imageUrl !== "string")) throw new Error("Invalid character catalog")
+    index.catalog = rows
+    return index
+  })()
+  inFlightInputs.set(key, task)
+  try {
+    return cloneSnapshotForManifest(await task)
+  } finally {
+    if (inFlightInputs.get(key) === task) inFlightInputs.delete(key)
+  }
 }
 
 async function overviewPreviews(env: Parameters<PagesFunction<Env>>[0]["env"], origin: string, kind: "home" | "tier"): Promise<OverviewPage["initialMatchups"]> {
@@ -96,12 +135,19 @@ async function buildConditionManifest(env: Parameters<PagesFunction<Env>>[0]["en
 
 // Both hubs and the sitemap consume this one inventory. Only publish a complete
 // refresh; a failed scope request must not remove healthy URLs from the sitemap.
-async function conditionManifest(env: Parameters<PagesFunction<Env>>[0]["env"], origin: string, signal: AbortSignal): Promise<ConditionIndex> {
+async function conditionManifest(
+  env: Parameters<PagesFunction<Env>>[0]["env"],
+  origin: string,
+  signal: AbortSignal,
+  preloadedIndex?: BrawlerSnapshot,
+): Promise<{ index: ConditionIndex; complete: boolean }> {
   const cache = await caches.open("brawler-pages")
   const key = new Request(`${origin}/__condition-index/${runtimeVersion}`)
   const cached = await cache.match(key)
-  if (cached && Date.now() - Number(cached.headers.get("X-Brawler-Generated")) < FRESH_SECONDS * 1000) return await readJson(cached) as ConditionIndex
-  const snapshot = await inputs(env, signal)
+  if (cached && Date.now() - Number(cached.headers.get("X-Brawler-Generated")) < FRESH_SECONDS * 1000) {
+    return { index: await readJson(cached) as ConditionIndex, complete: true }
+  }
+  const snapshot = preloadedIndex ? cloneSnapshotForManifest(preloadedIndex) : await inputs(env, signal)
   const jobs: { type: "global" | "gachi"; kind: "modes" | "maps"; id: string }[] = []
   for (const type of ["global", "gachi"] as const) {
     const categories = await api(env, `/meta/categories?type=${type}`, signal) as { mode_to_maps: Record<string, string[]> }
@@ -123,7 +169,12 @@ async function conditionManifest(env: Parameters<PagesFunction<Env>>[0]["env"], 
   for (let offset = 0; offset < jobs.length; offset += chunkSize) {
     const chunkKey = new Request(`${origin}/__condition-index/${runtimeVersion}/${generation}/${offset}`)
     const stored = await cache.match(chunkKey)
-    if (!stored && fetchedChunk) return cached ? await readJson(cached) as ConditionIndex : await buildConditionManifest(env, origin)
+    if (!stored && fetchedChunk) {
+      return {
+        index: cached ? await readJson(cached) as ConditionIndex : await buildConditionManifest(env, origin),
+        complete: false,
+      }
+    }
     type Scope = typeof jobs[number] & { characters: Record<string, CharacterStats>; updatedAt: string | null }
     let scopes: Scope[]
     if (stored) scopes = await readJson(stored) as Scope[]
@@ -152,12 +203,56 @@ async function conditionManifest(env: Parameters<PagesFunction<Env>>[0]["env"], 
   }
   const index = conditionIndex(snapshot)
   await cache.put(key, Response.json(index, { headers: { "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": String(Date.now()) } }))
-  return index
+  return { index, complete: true }
 }
 
-async function liveCondition(env: Parameters<PagesFunction<Env>>[0]["env"], origin: string, path: string, signal: AbortSignal): Promise<RuntimePage | null> {
+async function cachedMapCategories(
+  env: Parameters<PagesFunction<Env>>[0]["env"],
+  origin: string,
+  signal: AbortSignal,
+): Promise<{ type: "global" | "gachi"; maps: { mode: string; id: string }[] }[]> {
+  const cache = await caches.open("brawler-pages")
+  const cacheKey = new Request(`${origin}/__map-categories/${runtimeVersion}`)
+  const cached = await cache.match(cacheKey)
+  if (cached && Date.now() - Number(cached.headers.get("X-Brawler-Generated")) < MAP_CATEGORIES_TTL_MS) {
+    return await readJson(cached) as { type: "global" | "gachi"; maps: { mode: string; id: string }[] }[]
+  }
+  const flightKey = `${origin}:${env.NEXT_PUBLIC_API_URL || ""}`
+  const existing = inFlightMapCategories.get(flightKey)
+  if (existing) return await existing
+  const task = (async () => {
+    const categories = await Promise.all((["global", "gachi"] as const).map(async type => {
+      const data = await api(env, `/meta/categories?type=${type}`, signal) as { mode_to_maps: Record<string, string[]> }
+      if (!data?.mode_to_maps || Object.values(data.mode_to_maps).some(maps => !Array.isArray(maps) || maps.some(id => typeof id !== "string"))) throw new Error("Invalid map categories")
+      return { type, maps: Object.entries(data.mode_to_maps).filter(([mode]) => MODE_SLUGS[mode]).flatMap(([mode, maps]) => maps.map(id => ({ mode, id }))) }
+    }))
+    await cache.put(
+      cacheKey,
+      Response.json(categories, {
+        headers: { "Cache-Control": "public, max-age=30", "X-Brawler-Generated": String(Date.now()) },
+      }),
+    ).catch(() => {})
+    return categories
+  })()
+  inFlightMapCategories.set(flightKey, task)
+  try {
+    return await task
+  } finally {
+    if (inFlightMapCategories.get(flightKey) === task) inFlightMapCategories.delete(flightKey)
+  }
+}
+
+async function liveCondition(
+  env: Parameters<PagesFunction<Env>>[0]["env"],
+  origin: string,
+  path: string,
+  signal: AbortSignal,
+): Promise<{ page: RuntimePage; complete: boolean } | null> {
   const kind = path.startsWith("/modes") ? "modes" : "maps"
-  if (path === `/${kind}`) return { kind: "conditions", path, category: kind, index: await conditionManifest(env, origin, signal) }
+  if (path === `/${kind}`) {
+    const manifest = await conditionManifest(env, origin, signal)
+    return { page: { kind: "conditions", path, category: kind, index: manifest.index }, complete: manifest.complete }
+  }
   // Details need their own scopes, not a refresh of hundreds of unrelated
   // scopes. Hubs/sitemap advance the shared inventory; reuse its last complete
   // generation (or the build) even when the inventory APIs are unavailable.
@@ -171,11 +266,7 @@ async function liveCondition(env: Parameters<PagesFunction<Env>>[0]["env"], orig
   }
   // A newly observed map can resolve from the live categories before a rebuild.
   if (!entry && kind === "maps") {
-    const categories = await Promise.all((["global", "gachi"] as const).map(async type => {
-      const data = await api(env, `/meta/categories?type=${type}`, signal) as { mode_to_maps: Record<string, string[]> }
-      if (!data?.mode_to_maps || Object.values(data.mode_to_maps).some(maps => !Array.isArray(maps) || maps.some(id => typeof id !== "string"))) throw new Error("Invalid map categories")
-      return { type, maps: Object.entries(data.mode_to_maps).filter(([mode]) => MODE_SLUGS[mode]).flatMap(([mode, maps]) => maps.map(id => ({ mode, id }))) }
-    }))
+    const categories = await cachedMapCategories(env, origin, signal)
     const resolved: ConditionEntry = { kind, path, slug: path.split("/").pop()!, label: "", ids: {}, modeIds: [], updatedAt: null }
     for (const { type, maps } of categories) for (const { mode, id } of maps.filter(row => mapSlug(row.id) === resolved.slug)) {
       if (resolved.ids[type] && resolved.ids[type] !== id) throw new Error("Duplicate map URL")
@@ -197,7 +288,7 @@ async function liveCondition(env: Parameters<PagesFunction<Env>>[0]["env"], orig
     snapshot.contextUpdatedAt ||= { global: { modes: {}, maps: {} }, gachi: { modes: {}, maps: {} } }
     snapshot.contextUpdatedAt[tier.type][kind][tier.id] = tier.data.updated_at
   }
-  return { kind: "condition", path, data: conditionPage(snapshot, selected, directory) }
+  return { page: { kind: "condition", path, data: conditionPage(snapshot, selected, directory) }, complete: true }
 }
 
 function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], maps: [] }) {
@@ -233,6 +324,11 @@ const worker = {
       // Tool documents contain no player data or query values. Reuse the same
       // shell as public pages so every entry URL can navigate without reloads.
       const document = await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path}.document`))
+      if (request.method === "HEAD") {
+        await document.body?.cancel()
+        return new Response(null, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+      }
+      if (!document.ok) await document.body?.cancel()
       const body = document.ok
         ? document.body
         : renderPage(
@@ -244,11 +340,11 @@ const worker = {
                   ? { kind: "contact", path: "/contact" }
                   : { kind: "player", path: "/player" },
           )
-      return new Response(request.method === "HEAD" ? null : body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+      return new Response(body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
     }
     const notFoundResponse = () => new Response(request.method === "HEAD" ? null : renderNotFound(), {
       status: 404,
-      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, follow" },
+      headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, follow" },
     })
     if (!/^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(path) && !TEXT_TYPES[path] && !isOverview && !isCompanion) return notFoundResponse()
     const key = new Request(`${url.origin}/__brawler-cache/${runtimeVersion}${path}`)
@@ -257,20 +353,29 @@ const worker = {
     const fresh = cached && Date.now() - Number(cached.headers.get("X-Brawler-Generated")) < FRESH_SECONDS * 1000
     const serve = (response: Response) => {
       const headers = new Headers(response.headers)
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+        if (!headers.has(k)) headers.set(k, v)
+      }
       headers.set("Cache-Control", "public, max-age=0, must-revalidate")
-      return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers })
+      if (request.method === "HEAD") {
+        void response.body?.cancel()
+        return new Response(null, { status: response.status, headers })
+      }
+      return new Response(response.body, { status: response.status, headers })
     }
     if (cached && fresh) return serve(cached)
     const regenerate = async (signal: AbortSignal) => {
       let body: string
+      let manifestComplete = true
       if (isCompanion) {
         const categories = await api(env, "/meta/categories?type=gachi", signal)
         if (!isDraftCategories(categories)) throw new Error("Invalid draft categories")
         body = renderPage({ kind: "companion", path: "/companion", categories })
       } else if (isCondition) {
-        const page = await liveCondition(env, url.origin, path, signal)
-        if (!page) return notFoundResponse()
-        body = renderPage(page)
+        const result = await liveCondition(env, url.origin, path, signal)
+        if (!result) return notFoundResponse()
+        manifestComplete = result.complete
+        body = renderPage(result.page)
       } else {
         const index = await inputs(env, signal)
         if (isOverview) {
@@ -280,7 +385,11 @@ const worker = {
           const initialMatchups = await overviewPreviews(env, url.origin, path === "/" ? "home" : "tier")
           body = renderPage({ ...(path === "/" ? { kind: "home", path: "/" } as const : { kind: "tier", path: "/tier", gachiTierData: index.overview.gachi } as const), tierData: index.overview[path === "/" ? "gachi" : "global"], initialMatchups, catalog: index.catalog })
         }
-        else if (TEXT_TYPES[path]) body = textBody(path, index, await conditionManifest(env, url.origin, signal))
+        else if (TEXT_TYPES[path]) {
+          const manifest = await conditionManifest(env, url.origin, signal, index)
+          manifestComplete = manifest.complete
+          body = textBody(path, index, manifest.index)
+        }
         else if (path === "/brawlers") body = renderPage({ kind: "directory", path, entries: brawlerEntries(index) })
         else {
           const entry = brawlerEntries(index).find(entry => path === `/brawlers/${entry.slug}`)
@@ -296,12 +405,17 @@ const worker = {
           body = renderPage({ kind: "detail", path, data })
         }
       }
+      // Keep page stale while a multi-chunk condition manifest is still advancing
+      // so subsequent visits immediately fetch the next chunk instead of waiting 5 minutes.
+      const generatedAt = manifestComplete ? String(Date.now()) : "0"
       const response = new Response(body, { headers: {
         "Content-Type": contentType(path), ...extraHeaders(path),
         "Cache-Control": `public, max-age=${STALE_SECONDS}`,
-        "X-Brawler-Generated": String(Date.now()), "X-Brawler-Rendering": "live",
+        "X-Brawler-Generated": generatedAt, "X-Brawler-Rendering": "live",
       } })
-      await cache.put(key, response.clone()).catch((error: unknown) => console.error("Character cache write failed", String(error)))
+      if (manifestComplete) {
+        await cache.put(key, response.clone()).catch((error: unknown) => console.error("Character cache write failed", String(error)))
+      }
       return response
     }
     // The build snapshot uses the same renderer and real statistics as live
@@ -318,8 +432,9 @@ const worker = {
         // Ready-to-serve documents avoid parsing and rendering the same build
         // snapshot on every cold edge location (including during API outages).
         const document = TEXT_TYPES[path] ? null : await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path === "/" ? "/index" : path}.document`))
+        if (document && !document.ok) await document.body?.cancel()
         if (document?.ok) {
-          cached = new Response(document.body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
+          cached = new Response(document.body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
         } else if (isCompanion) {
           const page = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__companion-snapshots/index.json`))) as RuntimePage
           if (page.kind !== "companion" || page.path !== path || !isDraftCategories(page.categories)) throw new Error("Invalid draft snapshot")
@@ -360,7 +475,7 @@ const worker = {
     } catch (error) {
       console.error("Character page unavailable", path, String(error))
       if (cached) return serve(cached)
-      return new Response("集計データを取得できませんでした。時間をおいて再度お試しください。", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "60", "X-Robots-Tag": "noindex" } })
+      return new Response("集計データを取得できませんでした。時間をおいて再度お試しください。", { status: 503, headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "60", "X-Robots-Tag": "noindex" } })
     }
   },
 } satisfies ExportedHandler<Parameters<PagesFunction<Env>>[0]["env"]>

@@ -9,6 +9,11 @@ export type ContactEnv = Env & {
 const MAX_BODY_BYTES = 16 * 1024
 const RATE_LIMIT_WINDOW_SECONDS = 600
 const RATE_LIMIT_MAX_REQUESTS = 5
+const ALLOWED_WEBHOOK_REDIRECT_HOSTS = new Set(["script.googleusercontent.com"])
+
+// Serialize concurrent rate-limit checks for the same key within an isolate to prevent TOCTOU races.
+const rateLimitQueues = new Map<string, Promise<unknown>>()
+const isolateRateCounts = new Map<string, { bucket: number; count: number }>()
 
 function json(body: Record<string, unknown>, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return Response.json(body, {
@@ -16,6 +21,9 @@ function json(body: Record<string, unknown>, status = 200, extraHeaders: Record<
     headers: {
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "X-Frame-Options": "DENY",
       ...extraHeaders,
     },
   })
@@ -94,37 +102,104 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; data: Cont
   }
 }
 
-async function checkRateLimit(request: Request, origin: string): Promise<{ allowed: boolean; retryAfter: number }> {
+async function checkRateLimit(request: Request): Promise<{ allowed: boolean; retryAfter: number }> {
   const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown"
   const windowBucket = Math.floor(Date.now() / (RATE_LIMIT_WINDOW_SECONDS * 1000))
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`contact:${windowBucket}:${ip}`))
   const keyHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
-  const cache = await caches.open("contact-rate-limit")
-  const cacheKey = new Request(`${origin}/__contact-rl/${windowBucket}/${keyHash}`)
+  // Always use canonical SITE_URL so custom domains and *.pages.dev share one rate-limit bucket.
+  const bucketKey = `${windowBucket}:${keyHash}`
+  const cacheKey = new Request(`${SITE_URL}/__contact-rl/${windowBucket}/${keyHash}`)
 
-  const existing = await cache.match(cacheKey)
-  let count = 0
-  if (existing) {
-    const parsed = Number(await existing.text())
-    if (Number.isFinite(parsed) && parsed > 0) count = parsed
+  const runCheck = async (): Promise<{ allowed: boolean; retryAfter: number }> => {
+    const cache = await caches.open("contact-rate-limit")
+    const existing = await cache.match(cacheKey)
+    let count = 0
+    if (existing) {
+      const parsed = Number(await existing.text())
+      if (Number.isFinite(parsed) && parsed > 0) count = parsed
+    }
+    const local = isolateRateCounts.get(bucketKey)
+    if (local && local.bucket === windowBucket && local.count > count) {
+      count = local.count
+    }
+
+    const nextWindowStart = (windowBucket + 1) * RATE_LIMIT_WINDOW_SECONDS
+    const retryAfter = Math.max(1, nextWindowStart - Math.floor(Date.now() / 1000))
+    if (count >= RATE_LIMIT_MAX_REQUESTS) {
+      return { allowed: false, retryAfter }
+    }
+
+    const nextCount = count + 1
+    isolateRateCounts.set(bucketKey, { bucket: windowBucket, count: nextCount })
+    if (isolateRateCounts.size > 512) {
+      for (const [k, entry] of isolateRateCounts) {
+        if (entry.bucket !== windowBucket || isolateRateCounts.size > 512) {
+          isolateRateCounts.delete(k)
+        }
+      }
+    }
+
+    await cache
+      .put(
+        cacheKey,
+        new Response(String(nextCount), {
+          headers: { "Cache-Control": `public, max-age=${RATE_LIMIT_WINDOW_SECONDS}` },
+        }),
+      )
+      .catch((err: unknown) => console.error("Contact rate-limit write failed", String(err)))
+
+    return { allowed: true, retryAfter: 0 }
   }
 
-  const nextWindowStart = (windowBucket + 1) * RATE_LIMIT_WINDOW_SECONDS
-  const retryAfter = Math.max(1, nextWindowStart - Math.floor(Date.now() / 1000))
-  if (count >= RATE_LIMIT_MAX_REQUESTS) {
-    return { allowed: false, retryAfter }
+  const prev = rateLimitQueues.get(bucketKey) || Promise.resolve()
+  const next = prev.then(runCheck, runCheck)
+  rateLimitQueues.set(bucketKey, next)
+  try {
+    return await next
+  } finally {
+    if (rateLimitQueues.get(bucketKey) === next) {
+      rateLimitQueues.delete(bucketKey)
+    }
   }
+}
 
-  await cache
-    .put(
-      cacheKey,
-      new Response(String(count + 1), {
-        headers: { "Cache-Control": `public, max-age=${RATE_LIMIT_WINDOW_SECONDS}` },
-      }),
-    )
-    .catch((err: unknown) => console.error("Contact rate-limit write failed", String(err)))
+function isAllowedRedirectTarget(locationUrl: URL, originalTarget: URL): boolean {
+  const validScheme = locationUrl.protocol === "https:" || isLocalHostname(locationUrl.hostname)
+  if (!validScheme) return false
+  if (locationUrl.origin === originalTarget.origin) return true
+  return ALLOWED_WEBHOOK_REDIRECT_HOSTS.has(locationUrl.hostname)
+}
 
-  return { allowed: true, retryAfter: 0 }
+async function postWebhookSafely(targetUrl: URL, payload: Record<string, unknown>): Promise<Response> {
+  const signal = AbortSignal.timeout(12_000)
+  let response = await fetch(targetUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+    redirect: "manual",
+    signal,
+  })
+  // Google Apps Script responds with 302 -> script.googleusercontent.com; follow only
+  // body-less GET on 302/303 to allowlisted HTTPS hosts so 307/308 never forwards the secret.
+  for (let hop = 0; hop < 2 && (response.status === 302 || response.status === 303); hop++) {
+    const location = response.headers.get("Location")
+    await response.body?.cancel()
+    if (!location) {
+      throw new Error("Webhook redirect missing Location header")
+    }
+    const nextUrl = new URL(location, targetUrl)
+    if (!isAllowedRedirectTarget(nextUrl, targetUrl)) {
+      throw new Error(`Disallowed webhook redirect target: ${nextUrl.hostname}`)
+    }
+    response = await fetch(nextUrl, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      redirect: "manual",
+      signal,
+    })
+  }
+  return response
 }
 
 export async function handleContactRequest(request: Request, env: ContactEnv): Promise<Response> {
@@ -155,7 +230,7 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
     return json({ ok: true, id: "BL-0000" }, 200)
   }
 
-  const rate = await checkRateLimit(request, requestOrigin)
+  const rate = await checkRateLimit(request)
   if (!rate.allowed) {
     return json(
       { ok: false, error: "送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。" },
@@ -197,13 +272,7 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
   }
 
   try {
-    const upstream = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(payload),
-      redirect: "follow",
-      signal: AbortSignal.timeout(12_000),
-    })
+    const upstream = await postWebhookSafely(targetUrl, payload)
 
     if (!upstream.ok) {
       console.error("Contact webhook returned HTTP", upstream.status)

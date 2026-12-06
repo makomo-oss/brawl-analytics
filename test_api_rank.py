@@ -12,7 +12,7 @@ async def main():
     url = f"https://api.brawlstars.com/v1/players/%23{tag}"
     headers = {"Authorization": f"Bearer {BRAWL_API_TOKEN}"}
     
-    async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
+    async with httpx.AsyncClient(verify=True, timeout=10.0) as client:
         try:
             response = await client.get(url, headers=headers)
             if response.status_code == 200:

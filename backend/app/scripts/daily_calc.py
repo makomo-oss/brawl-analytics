@@ -91,18 +91,32 @@ def fetch_recent_matches(client: Client = None) -> pd.DataFrame:
             logger.warning("Incremental input unavailable; using the existing full read", exc_info=True)
     all_data = []
     limit = 1000
-    offset = 0
+    last_id = None
+    seen_cursors: set[str] = set()
     threshold = (datetime.now(timezone.utc) - timedelta(days=ANALYSIS_WINDOW_DAYS)).isoformat()
     while True:
-        response = supabase.table("match_raw_history").select(MATCH_ANALYSIS_COLUMNS).gte("match_at", threshold).order("match_id").range(offset, offset + limit - 1).execute()
-        data = response.data
+        query = (
+            supabase.table("match_raw_history")
+            .select(MATCH_ANALYSIS_COLUMNS)
+            .gte("match_at", threshold)
+            .order("match_id")
+            .limit(limit)
+        )
+        if last_id is not None:
+            query = query.gt("match_id", last_id)
+        response = execute_read(query)
+        data = response.data or []
         if not data:
             break
         all_data.extend(data)
         if len(data) < limit:
             break
-        offset += limit
-    
+        next_id = data[-1].get("match_id")
+        if not next_id or next_id == last_id or next_id in seen_cursors:
+            raise ValueError("Full history pagination did not advance")
+        seen_cursors.add(next_id)
+        last_id = next_id
+
     logger.info(f"Fetched {len(all_data)} match records.")
     return pd.DataFrame(all_data)
 
@@ -422,17 +436,21 @@ def calc_dynamic_counters(df: pd.DataFrame):
         is_win = row["is_win"]
         
         # 敵チームとのマッチアップ
-        opponents = row.get("opponents", [])
+        opponents = row.get("opponents")
         if isinstance(opponents, str): # 万が一文字列化されていた場合
             import ast
             try:
                 opponents = ast.literal_eval(opponents)
-            except:
+            except Exception:
                 opponents = []
-                
+        if not isinstance(opponents, (list, tuple)):
+            opponents = []
+
         for char_b in opponents:
-            char_b = str(char_b).lower()
-            if not char_a or not char_b or char_a == "unknown" or char_b == "unknown":
+            if char_b is None:
+                continue
+            char_b = str(char_b).lower().strip()
+            if not char_a or not char_b or char_a == "unknown" or char_b == "unknown" or char_a == char_b:
                 continue
             records.append({
                 "match_id": match_id,
@@ -525,16 +543,20 @@ def calc_dynamic_synergies(df: pd.DataFrame):
         char_a = str(row.get("hero_used", "") or "").lower()
         is_win = row["is_win"]
         
-        allies = row.get("allies", [])
+        allies = row.get("allies")
         if isinstance(allies, str):
             import ast
             try:
                 allies = ast.literal_eval(allies)
-            except:
+            except Exception:
                 allies = []
-                
+        if not isinstance(allies, (list, tuple)):
+            allies = []
+
         for char_b in allies:
-            char_b = str(char_b).lower()
+            if char_b is None:
+                continue
+            char_b = str(char_b).lower().strip()
             if not char_a or not char_b or char_a == "unknown" or char_b == "unknown" or char_a == char_b:
                 continue
             records.append({
@@ -616,12 +638,15 @@ def run_daily_calculation(client: Client = None):
     supabase = client or get_supabase_client()
     logger.info("Starting Daily Calculation Batch...")
     df = fetch_recent_matches(supabase)
-    
-        
+    if df.empty:
+        raise RuntimeError("Refusing to publish empty analytics snapshot: no recent matches fetched")
+
     # Collection owns API refresh. Aggregation is deterministic and never depends on
     # the batch host IP or on an AsyncClient created on another event loop.
     rank_segments = fetch_player_rank_segments(supabase, match_df=None)
     macro_stats = calc_macro_map_stats(df, rank_segments)
+    if not macro_stats:
+        raise RuntimeError("Refusing to publish empty analytics snapshot: macro_stats is empty")
     dynamic_counters = calc_dynamic_counters(df)
     dynamic_synergies = calc_dynamic_synergies(df)
     

@@ -7,6 +7,7 @@ from threading import RLock
 import time
 
 from app.algorithm.statistics import posterior_rate, wilson_interval
+from app.services.battle_records import clean_tag
 
 logger = logging.getLogger(__name__)
 HISTORY_DAYS = 60
@@ -20,34 +21,42 @@ _cache_lock = RLock()
 
 
 def invalidate_player_analysis(tag: str):
+    key = clean_tag(tag)
     with _cache_lock:
-        _history_cache.pop(tag, None)
+        _history_cache.pop(key, None)
 
 
 def fetch_player_history(db, tag: str, now: datetime) -> tuple[list[dict], bool]:
     """Use the existing (player_tag, match_at) index; bound memory and page stably."""
+    key = clean_tag(tag)
     with _cache_lock:
-        cached = _history_cache.get(tag)
+        cached = _history_cache.get(key)
         if cached and time.monotonic() - cached[0] < 90:
-            _history_cache.move_to_end(tag)
+            _history_cache.move_to_end(key)
             return cached[1], cached[2]
     rows, truncated = [], False
     cutoff = (now - timedelta(days=HISTORY_DAYS)).isoformat()
     for offset in range(0, MAX_HISTORY, PAGE_SIZE):
-        response = (db.table("match_raw_history").select(HISTORY_COLUMNS, count="exact")
-                    .eq("player_tag", tag).in_("match_type", sorted(MATCH_TYPES))
+        # Only request exact count on the first page to avoid repeating COUNT(*) per page.
+        select_query = (
+            db.table("match_raw_history").select(HISTORY_COLUMNS, count="exact")
+            if offset == 0
+            else db.table("match_raw_history").select(HISTORY_COLUMNS)
+        )
+        response = (select_query
+                    .eq("player_tag", key).in_("match_type", sorted(MATCH_TYPES))
                     .gte("match_at", cutoff).lte("match_at", now.isoformat())
                     .order("match_at", desc=True).order("match_id", desc=True)
                     .range(offset, offset + PAGE_SIZE - 1).execute())
         page = response.data or []
         rows.extend(page)
-        if isinstance(response.count, int):
+        if offset == 0 and isinstance(response.count, int):
             truncated = response.count > MAX_HISTORY
         if len(page) < PAGE_SIZE:
             break
     with _cache_lock:
-        _history_cache[tag] = (time.monotonic(), rows, truncated)
-        _history_cache.move_to_end(tag)
+        _history_cache[key] = (time.monotonic(), rows, truncated)
+        _history_cache.move_to_end(key)
         while len(_history_cache) > 24 or sum(len(entry[1]) for entry in _history_cache.values()) > 25000:
             _history_cache.popitem(last=False)
     return rows, truncated
@@ -211,7 +220,7 @@ def build_player_analysis(rows: list[dict], macro_rows: list[dict], *, now: date
                 # Useful personal observations remain available without inventing a macro rate.
                 advice = {**row, "dimension": dimension, "supported": False, "basis": "personal"}
                 if dimension == "character" and row["interval_low"] > 50:
-                    strengths.append((row["interval_low"] * row["decided"] / 100, advice))
+                    strengths.append(((row["interval_low"] - 50) * row["decided"], advice))
                 elif dimension == "map_character" and row["interval_high"] < 50:
                     observations = contexts[(row["label"], row["mode"], row["map"])]
                     if all(_is_team(r) or r["result"] == "draw" for r in observations):

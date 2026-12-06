@@ -2,7 +2,7 @@ name: Daily DB Cleanup
 
 on:
   schedule:
-    - cron: '30 4 * * *' # Daily at 13:30 JST
+    - cron: '0 5 * * *' # Daily at 14:00 JST (offset 30m from pg_cron at 04:30 UTC)
   workflow_dispatch:
 
 permissions:
@@ -15,6 +15,7 @@ concurrency:
 jobs:
   trigger-cleanup:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Phase 1 - Wake-up Ping
         env:
@@ -22,7 +23,7 @@ jobs:
         run: |
           echo "Waking up Render server at $RENDER_URL/ping"
           for i in {1..6}; do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$RENDER_URL/ping")
+            STATUS=$(curl -s --max-time 15 -o /dev/null -w "%{http_code}" "$RENDER_URL/ping" || echo "000")
             if [ "$STATUS" -eq 200 ]; then
               echo "Server is awake (200 OK)!"
               break

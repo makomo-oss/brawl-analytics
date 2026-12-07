@@ -1035,7 +1035,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                 { id: "battles", label: "バトル履歴", Icon: Swords, count: data.recent_battles?.length ?? 0 },
                 { id: "brawlers", label: "キャラ別", Icon: Trophy, count: analysisMeta.brawlerCount || null },
                 { id: "modes", label: "モード・マップ", Icon: MapPin, count: null },
-                { id: "pairs", label: "味方・敵の相性", Icon: Users, count: null },
+                { id: "pairs", label: "相性", Icon: Users, count: null },
                 { id: "roster", label: "所持キャラ", Icon: Zap, count: data.brawlers?.length ?? 0 },
               ] as const).map(({ id, label, Icon, count }) => (
                 <button
@@ -1046,7 +1046,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                   onClick={() => setActiveTab(id)}
                   className={`arena-dash-tab${activeTab === id ? " is-active" : ""}`}
                 >
-                  <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  <Icon aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   <span>{label}</span>
                   {count !== null && count > 0 && (
                     <span className="arena-dash-tab-count tabular-nums">{count}</span>
@@ -1057,7 +1057,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
             {activeTab !== "battles" && activeTab !== "roster" && (
               <div className="arena-dash-scope-controls">
-                <div className="arena-tier-seg-group" role="group" aria-label="分析期間">
+                <div className="arena-tier-seg-group arena-dash-period-seg" role="group" aria-label="分析期間">
                   {([
                     ["7", "7日"],
                     ["30", "30日"],
@@ -1076,18 +1076,18 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                 </div>
                 <Select
                   items={[
-                    { value: "all", label: "通常＋ガチバトル" },
+                    { value: "all", label: "全マッチ" },
                     { value: "normal", label: "通常マッチ" },
                     { value: "gachi", label: "ガチバトル" },
                   ]}
                   value={analysisType}
                   onValueChange={(val) => { if (val !== null) setAnalysisType(val) }}
                 >
-                  <SelectTrigger aria-label="試合種別" className="w-[156px] border-white/15 bg-[rgba(9,14,29,0.85)] text-xs font-bold text-foreground data-[size=default]:h-10">
+                  <SelectTrigger aria-label="試合種別" className="min-w-[136px] sm:min-w-0 sm:w-[120px] border-white/15 bg-[rgba(9,14,29,0.85)] text-xs font-bold text-foreground data-[size=default]:h-9">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">通常＋ガチバトル</SelectItem>
+                    <SelectItem value="all">全マッチ</SelectItem>
                     <SelectItem value="normal">通常マッチ</SelectItem>
                     <SelectItem value="gachi">ガチバトル</SelectItem>
                   </SelectContent>
@@ -1184,12 +1184,6 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                     </div>
                   </div>
 
-                  {data.source !== "saved" && filteredBattles.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      {filteredBattles.length}件表示 · 試合行を押すと味方・相手の6人編成を展開できます
-                    </p>
-                  )}
-
                   {filteredBattles.length === 0 ? (
                     <div className="arena-dash-panel py-10 text-center text-sm text-muted-foreground">
                       このカテゴリーのバトル履歴はありません。
@@ -1210,12 +1204,14 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                           scoreDisplay = <span className="font-extrabold text-xs sm:text-sm text-purple-300 px-2 py-0.5 bg-purple-500/15 rounded-md border border-purple-400/25 whitespace-nowrap">ランク戦</span>;
                         } else if (isFriendly) {
                           scoreDisplay = <span className="font-bold text-xs sm:text-sm text-slate-400 whitespace-nowrap">フレンド</span>;
-                        } else if (battle.trophy_change != null || data.source !== "saved") {
+                        } else if (typeof battle.trophy_change === "number") {
                           scoreDisplay = (
                             <span className={`font-black text-sm sm:text-base whitespace-nowrap ${battle.trophy_change > 0 ? "text-emerald-400" : battle.trophy_change < 0 ? "text-rose-400" : "text-muted-foreground"}`}>
                               {battle.trophy_change > 0 ? "+" : ""}{battle.trophy_change} 🏆
                             </span>
                           );
+                        } else {
+                          scoreDisplay = <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap">—</span>;
                         }
 
                         const enemyFlat = Array.isArray(battle.opponent_teams)

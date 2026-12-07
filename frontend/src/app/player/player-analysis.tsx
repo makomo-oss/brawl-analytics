@@ -1,17 +1,30 @@
 "use client"
 
 import { useBrawlerCatalog } from "@/lib/use-brawler-catalog"
-import { useEffect, useRef, useState } from "react"
-import { BarChart3, Target, TrendingUp, Users, Swords, RefreshCw, Trophy, Crown, Sparkles, ShieldAlert, CheckCircle2, Filter, ChevronRight, MapPin } from "lucide-react"
+import { useEffect, useState } from "react"
+import {
+  BarChart3, Target, TrendingUp, Users, Swords, RefreshCw,
+  Sparkles, ShieldAlert, Filter, ChevronRight, MapPin, CalendarDays, Activity
+} from "lucide-react"
 import { API_URL } from "@/lib/config"
 import { getBrawlerInfo } from "@/lib/brawlers"
 import { translateMap, translateMode, getModeIconUrl } from "@/lib/translations"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+
+export type DashboardTab = "summary" | "battles" | "brawlers" | "modes" | "pairs" | "roster"
+
+export interface RecentBattlePreview {
+  result?: string
+  type?: string
+  time?: string
+  mode?: string
+  map?: string
+  hero?: string
+  trophy_change?: number | null
+}
 
 interface Stats {
   matches: number; wins: number; losses: number; draws: number; decided: number
@@ -40,173 +53,462 @@ interface Analysis {
 const rate = (value: number | null) => value === null ? "—" : `${value.toFixed(1)}%`
 const points = (value: number | null) => value === null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(1)}pt`
 const dayLabel = (value: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" }).format(new Date(value))
-const panelClass = "bg-card/40 backdrop-blur-md border-primary/20 shadow-xl overflow-hidden"
 
-function FilterSelect({ label, value, onChange, options, disabled = false }: { label: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) {
+function formatShortTime(timeStr?: string) {
+  if (!timeStr) return ""
+  let parsed = timeStr
+  if (timeStr.length >= 15 && timeStr.indexOf("T") === 8) {
+    parsed = `${timeStr.slice(0, 4)}-${timeStr.slice(4, 6)}-${timeStr.slice(6, 8)}T${timeStr.slice(9, 11)}:${timeStr.slice(11, 13)}:${timeStr.slice(13, 15)}${timeStr.slice(15)}`
+  }
+  const d = new Date(parsed)
+  if (Number.isNaN(d.getTime())) return timeStr
+  return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`
+}
+
+function FilterSelect({ label, value, onChange, options, disabled = false }: {
+  label: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; disabled?: boolean
+}) {
   return <div className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground">
     <span>{label}</span>
     <Select items={options} value={value} disabled={disabled} onValueChange={next => { if (next !== null) onChange(next) }}>
-      <SelectTrigger aria-label={label} className="w-full min-w-0 border-primary/20 bg-secondary/30 text-foreground data-[size=default]:h-11 sm:data-[size=default]:h-10"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={label} className="w-full min-w-0 border-white/15 bg-[rgba(9,14,29,0.8)] text-foreground data-[size=default]:h-10"><SelectValue /></SelectTrigger>
       <SelectContent>{options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
     </Select>
   </div>
 }
 
-function Evidence({ row }: { row: Stats }) {
-  return <Badge variant="outline" className={`whitespace-nowrap text-[10px] ${row.evidence === "low" ? "text-muted-foreground" : row.evidence === "medium" ? "text-amber-400 border-amber-500/30" : "text-emerald-400 border-emerald-500/30"}`}
-    title={row.decided ? `勝率の目安幅: ${row.interval_low}〜${row.interval_high}%（95% Wilson区間）。試合の偏りは含みません。` : "勝敗が決まった試合がありません"}>
+function EvidencePill({ row }: { row: Stats }) {
+  const tone = row.evidence === "high" ? "is-high" : row.evidence === "medium" ? "is-mid" : "is-low"
+  return <span
+    className={`arena-dash-ev ${tone}`}
+    title={row.decided ? `勝率の目安幅: ${row.interval_low}〜${row.interval_high}%（95% Wilson区間）${row.reference_matches > 0 ? ` · 比較元 ${row.reference_matches.toLocaleString()}件` : ""}` : "勝敗が決まった試合がありません"}
+  >
     {row.evidence === "low" ? "参考・10試合未満" : row.evidence === "medium" ? "蓄積中" : "30試合以上"}
-  </Badge>
-}
-
-function CharacterLabel({ name }: { name: string }) {
-  const info = getBrawlerInfo(name)
-  return <span className="flex items-center gap-2">
-    <Avatar className="size-10 shrink-0 border border-primary/30 shadow-sm"><AvatarImage src={info.imageUrl} alt="" /><AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback></Avatar>
-    <span className="font-semibold">{info.nameJa}</span>
   </span>
 }
 
-function WinRateBar({ row }: { row: Stats }) {
-  const positive = row.gap === null || row.gap >= 0
-  return <div className="space-y-2">
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <span className="text-muted-foreground">自分の勝率 <strong className={`ml-1 text-base ${positive ? "text-green-400" : "text-rose-400"}`}>{rate(row.win_rate)}</strong></span>
-      {row.gap !== null && row.reference_coverage === 100 && <Badge className={`${positive ? "bg-green-500/10 text-green-400 border-green-500/30" : "bg-red-500/10 text-red-400 border-red-500/30"} border font-extrabold`}>{points(row.gap)}</Badge>}
+function WinRateCell({ row }: { row: Stats }) {
+  const positive = row.gap !== null ? row.gap >= 0 : (row.win_rate ?? 50) >= 50
+  const fillPct = Math.max(0, Math.min(100, row.win_rate ?? 0))
+  const refPct = row.reference_win_rate !== null ? Math.max(0, Math.min(99.5, row.reference_win_rate)) : null
+  return <div className="arena-dash-wr-cell">
+    <strong className={row.win_rate === null ? "text-muted-foreground" : positive ? "text-emerald-400" : "text-rose-400"}>
+      {rate(row.win_rate)}
+    </strong>
+    <div className="arena-dash-minibar" aria-hidden="true">
+      {refPct !== null && <div className="arena-dash-minibar-ref" style={{ width: `${refPct}%` }} />}
+      <div className={`arena-dash-minibar-fill ${positive ? "is-pos" : "is-neg"}`} style={{ width: `${fillPct}%` }} />
+      {refPct !== null && <div className="arena-dash-minibar-mark" style={{ left: `${refPct}%` }} />}
     </div>
-    <div className="relative h-2.5 overflow-hidden rounded-full bg-secondary shadow-inner" aria-hidden="true">
-      {row.reference_win_rate !== null && <div className="absolute inset-y-0 left-0 bg-purple-500/35" style={{ width: `${row.reference_win_rate}%` }} />}
-      <div className={`absolute inset-y-0 left-0 rounded-full ${positive ? "bg-gradient-to-r from-green-600 to-emerald-400" : "bg-gradient-to-r from-red-600 to-rose-400"}`} style={{ width: `${row.win_rate ?? 0}%` }} />
-      {row.reference_win_rate !== null && <div className="absolute inset-y-0 w-0.5 bg-purple-200" style={{ left: `${Math.min(99.5, row.reference_win_rate)}%` }} />}
-    </div>
-    {row.reference_win_rate !== null && <p className="text-[11px] text-muted-foreground">紫の目印：同条件の全体勝率 {rate(row.reference_win_rate)}{row.reference_coverage < 100 ? ` · 比較対象の自分 ${rate(row.comparison_win_rate)}（${row.comparison_matches}戦・差 ${points(row.gap)}）` : ""}</p>}
   </div>
 }
 
-function StatsCards({ rows, dimension, onSelect }: { rows: AnalysisRow[]; dimension: "character" | "mode" | "map" | "map_character"; onSelect?: (row: AnalysisRow) => void }) {
-  const [expanded, setExpanded] = useState(false)
-  const [sort, setSort] = useState("matches")
-  const sorted = [...rows].sort((a, b) => sort === "win_rate" ? (b.win_rate ?? -1) - (a.win_rate ?? -1) || b.matches - a.matches
-    : sort === "gap" ? (a.gap ?? Infinity) - (b.gap ?? Infinity) || b.matches - a.matches : b.matches - a.matches)
-  if (!rows.length) return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">この条件の戦績はまだありません。</p>
-  return <div className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-muted-foreground">{rows.length}件{onSelect ? "・名前を押すとその条件に絞り込み" : ""}</p>
-      <Select items={[{ value: "matches", label: "試合数" }, { value: "win_rate", label: "勝率" }, { value: "gap", label: "全体より低い順" }]} value={sort} onValueChange={next => { if (next !== null) setSort(next) }}>
-        <SelectTrigger aria-label={`${dimension === "character" ? "キャラ" : dimension === "mode" ? "モード" : dimension === "map" ? "マップ" : "キャラとマップ"}の並び順`} className="border-primary/20 bg-secondary/30"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="matches">試合数</SelectItem><SelectItem value="win_rate">勝率</SelectItem><SelectItem value="gap">全体より低い順</SelectItem></SelectContent>
-      </Select>
-    </div>
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {(expanded ? sorted : sorted.slice(0, 10)).map(row => <Card key={row.id} className="gap-0 border-primary/20 bg-card/80 py-0 shadow-lg">
-        <CardContent className="space-y-4 p-4">
-          <button type="button" disabled={!onSelect} onClick={() => onSelect?.(row)} className="flex w-full items-center justify-between gap-3 rounded-lg text-left transition-colors enabled:hover:text-purple-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-            <span className="min-w-0">
-              {dimension === "character" || dimension === "map_character" ? <CharacterLabel name={row.label} /> : <span className="flex items-center gap-3"><Avatar className="size-10 shrink-0 bg-primary/10"><AvatarImage src={getModeIconUrl(row.mode || row.label)} alt="" /><AvatarFallback><MapPin className="size-5 text-purple-400" /></AvatarFallback></Avatar><span className="font-bold">{dimension === "mode" ? translateMode(row.label) : translateMap(row.label)}</span></span>}
-              {row.mode && <span className="mt-2 block text-xs text-muted-foreground">{row.map ? `${translateMap(row.map)} · ` : ""}{translateMode(row.mode)}</span>}
-            </span>
-            {onSelect && <ChevronRight className="size-4 shrink-0 text-purple-400" />}
-          </button>
-          <WinRateBar row={row} />
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span><strong className="text-green-400">{row.wins}勝</strong> <strong className="text-rose-400">{row.losses}敗</strong>{row.draws > 0 ? ` ${row.draws}分` : ""}<span className="ml-2 text-muted-foreground">{row.matches}試合</span></span><Evidence row={row} /></div>
-          <details className="text-[11px] text-muted-foreground"><summary className="cursor-pointer">データの目安</summary><p className="mt-2">勝率の目安幅 {rate(row.interval_low)}〜{rate(row.interval_high)}{row.reference_win_rate === null ? " · 全体との比較データは不足しています" : ` · 比較元 ${row.reference_matches.toLocaleString()}件`}</p></details>
-        </CardContent>
-      </Card>)}
-    </div>
-    {rows.length > 10 && <Button variant="outline" size="sm" onClick={() => setExpanded(!expanded)}>{expanded ? "10件に戻す" : `全${rows.length}件を表示`}</Button>}
-  </div>
+function GapPill({ row }: { row: Stats }) {
+  if (row.gap === null) return <span className="text-xs text-muted-foreground">—</span>
+  const positive = row.gap >= 0
+  const partial = row.reference_coverage < 100
+  return <span
+    className={`arena-dash-pill ${positive ? "is-win" : "is-loss"}`}
+    title={partial ? `比較対象の自分 ${rate(row.comparison_win_rate)}（${row.comparison_matches}戦）と全体勝率 ${rate(row.reference_win_rate)} の差` : `同条件の全体勝率 ${rate(row.reference_win_rate)} との差`}
+  >
+    {points(row.gap)}{partial ? "*" : ""}
+  </span>
 }
 
-function TrendChart({ timeline }: { timeline: DailyStats[] }) {
-  const [selectedDate, setSelectedDate] = useState("")
-  const chartViewport = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const viewport = chartViewport.current
-    if (viewport) viewport.scrollLeft = viewport.scrollWidth
-  }, [timeline])
-  const selected = timeline.find(row => row.date === selectedDate) ?? [...timeline].reverse().find(row => row.matches > 0) ?? timeline.at(-1)
-  const max = Math.max(1, ...timeline.map(row => row.matches))
-  return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">棒の高さは保存済みの試合数。日付を選ぶとその日の成績を確認できます。</p>
-    <div ref={chartViewport} tabIndex={0} role="region" aria-label="日別の成績推移チャート" className="overflow-x-auto rounded-xl bg-secondary/10 p-3">
-      <div className="flex h-32 items-end gap-1" style={{ minWidth: timeline.length * 22 }}>
-        {timeline.map(row => <button type="button" key={row.date} aria-label={`${dayLabel(row.date)}: ${row.matches}試合、${row.wins}勝${row.losses}敗${row.draws}分、勝率${rate(row.win_rate)}`}
-          aria-pressed={selected?.date === row.date} title={`${dayLabel(row.date)} · ${row.matches}試合 · 勝率${rate(row.win_rate)}`} onClick={() => setSelectedDate(row.date)}
-          className={`flex h-full min-w-4 flex-1 items-end rounded-sm px-0.5 pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected?.date === row.date ? "bg-primary/15 ring-1 ring-primary/60" : "hover:bg-secondary/40"}`}>
-          <span className="flex w-full flex-col overflow-hidden rounded-sm bg-secondary" style={{ height: row.matches ? `${Math.max(5, row.matches / max * 100)}%` : 2 }}>
-            {row.matches > 0 && <><span className="bg-emerald-500/80" style={{ height: `${row.wins / row.matches * 100}%` }} /><span className="bg-rose-500/70" style={{ height: `${row.losses / row.matches * 100}%` }} /><span className="bg-slate-500" style={{ height: `${row.draws / row.matches * 100}%` }} /></>}
-          </span>
-        </button>)}
+function DonutPulseCard({ data, recentBattles, matchType }: {
+  data: Analysis; recentBattles: RecentBattlePreview[]; matchType: string
+}) {
+  const { wins, losses, draws, matches, win_rate, active_days, best_win_streak } = data.summary
+  const winPct = matches > 0 ? (wins / matches) * 100 : 0
+  const lossPct = matches > 0 ? (losses / matches) * 100 : 0
+  const donutBg = matches > 0
+    ? `conic-gradient(#10b981 0 ${winPct}%, #f43f5e ${winPct}% ${winPct + lossPct}%, #64748b ${winPct + lossPct}% 100%)`
+    : "conic-gradient(#1e293b 0 100%)"
+
+  const bestMode = [...data.modes]
+    .filter(m => m.matches >= 3 && m.win_rate !== null)
+    .sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0) || b.matches - a.matches)[0]
+
+  const scopedBattles = recentBattles.filter(b => {
+    if (b.result !== "victory" && b.result !== "defeat" && b.result !== "draw") return false
+    const isRanked = b.type === "soloRanked" || b.type === "teamRanked"
+    if (matchType === "gachi") return isRanked
+    if (matchType === "normal") return !isRanked && b.type !== "friendly"
+    return true
+  }).slice(0, 12)
+
+  const formWins = scopedBattles.filter(b => b.result === "victory").length
+  const formLosses = scopedBattles.filter(b => b.result === "defeat").length
+  const moodLabel = win_rate === null ? null : win_rate >= 55 ? { text: "好調", cls: "is-win" } : win_rate >= 48 ? { text: "安定", cls: "is-mid" } : { text: "要調整", cls: "is-loss" }
+
+  return <article className="arena-dash-panel arena-dash-donut-panel tabular-nums">
+    <div className="arena-dash-panel-head">
+      <div>
+        <h3 className="arena-dash-panel-title">
+          <Activity aria-hidden="true" className="w-4 h-4 text-emerald-400" />
+          <span>直近{data.filters.days}日 パフォーマンス &amp; 試合フォーム</span>
+        </h3>
+        <p className="arena-dash-panel-sub">勝率ドーナツと直近の勝敗リズム</p>
       </div>
-      <div className="mt-2 flex justify-between text-[10px] text-muted-foreground"><span>{timeline[0] && dayLabel(timeline[0].date)}</span><span>緑：勝利　赤：敗北　灰：引き分け</span><span>{timeline.at(-1) && dayLabel(timeline.at(-1)!.date)}</span></div>
+      {moodLabel && <span className={`arena-dash-pill ${moodLabel.cls}`}>{moodLabel.text}</span>}
     </div>
-    {selected && <p className="text-sm tabular-nums" aria-live="polite"><span className="font-semibold">{dayLabel(selected.date)}</span><span className="ml-3 text-muted-foreground">{selected.matches ? `${selected.matches}試合 · ${selected.wins}勝 ${selected.losses}敗 ${selected.draws}分 · 勝率 ${rate(selected.win_rate)}` : "保存済みの試合がありません"}</span></p>}
+
+    <div className="arena-dash-donut-row">
+      <div className="arena-dash-donut" style={{ background: donutBg }} aria-label={`勝率 ${rate(win_rate)} (${matches}試合)`}>
+        <div className="arena-dash-donut-inner">
+          <strong className={win_rate === null ? "text-muted-foreground" : win_rate >= 50 ? "text-emerald-400" : "text-rose-400"}>
+            {rate(win_rate)}
+          </strong>
+          <span>{matches.toLocaleString()}試合</span>
+        </div>
+      </div>
+
+      <div className="arena-dash-donut-kpis">
+        <div className="arena-dash-mini-kpi">
+          <span>戦績</span>
+          <strong>
+            <span className="text-emerald-400">{wins}勝</span>{" "}
+            <span className="text-rose-400">{losses}敗</span>
+            {draws > 0 ? <span className="text-slate-400"> {draws}分</span> : null}
+          </strong>
+        </div>
+        <div className="arena-dash-mini-kpi">
+          <span>最長連勝</span>
+          <strong className="text-[#ffce00]">{best_win_streak}連勝</strong>
+        </div>
+        <div className="arena-dash-mini-kpi">
+          <span>活動日数</span>
+          <strong className="text-purple-300">{active_days}日分</strong>
+        </div>
+        <div className="arena-dash-mini-kpi">
+          <span>{data.trend.comparable ? `前${data.trend.days}日比` : "最強モード"}</span>
+          {data.trend.comparable ? (
+            <strong className={(data.trend.delta ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"}>
+              {points(data.trend.delta)}
+            </strong>
+          ) : bestMode ? (
+            <strong className="text-sky-300 truncate" title={`${translateMode(bestMode.label)} ${rate(bestMode.win_rate)} (${bestMode.wins}勝${bestMode.losses}敗)`}>
+              {translateMode(bestMode.label)} {Math.round(bestMode.win_rate ?? 0)}%
+            </strong>
+          ) : (
+            <strong className="text-muted-foreground">—</strong>
+          )}
+        </div>
+      </div>
+    </div>
+
+    <div className="arena-dash-form-box">
+      <div className="arena-dash-form-head">
+        <span>直近{scopedBattles.length > 0 ? `${scopedBattles.length}試合` : ""}のフォーム（左が最新）</span>
+        {scopedBattles.length > 0 && (
+          <span>
+            <strong className="text-emerald-400">{formWins}勝</strong>{" "}
+            <strong className="text-rose-400">{formLosses}敗</strong>
+          </span>
+        )}
+      </div>
+      {scopedBattles.length > 0 ? (
+        <div className="arena-dash-form-dots" role="list" aria-label="直近試合の勝敗フォーム">
+          {scopedBattles.map((battle, index) => {
+            const code = battle.result === "victory" ? "W" : battle.result === "defeat" ? "L" : "D"
+            const cls = battle.result === "victory" ? "is-w" : battle.result === "defeat" ? "is-l" : "is-d"
+            const heroName = battle.hero ? getBrawlerInfo(battle.hero).nameJa : ""
+            const tip = `${index === 0 ? "最新" : `${index + 1}試合前`}: ${battle.result === "victory" ? "勝利" : battle.result === "defeat" ? "敗北" : "引き分け"}${heroName ? ` · ${heroName}` : ""}${battle.mode ? ` (${translateMode(battle.mode)})` : ""}`
+            return <span key={`${battle.time || "b"}-${index}`} role="listitem" title={tip} className={`arena-dash-fdot ${cls}`}>
+              {code}
+            </span>
+          })}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">表示できる直近の試合フォームがありません。</p>
+      )}
+    </div>
+  </article>
+}
+
+function SessionBarsCard({ timeline, trendDays }: { timeline: DailyStats[]; trendDays: number }) {
+  const activeDays = timeline.filter(row => row.matches > 0)
+  const [showAllDays, setShowAllDays] = useState(false)
+  const [selectedDate, setSelectedDate] = useState("")
+  const visibleDays = showAllDays ? activeDays : activeDays.slice(-7)
+  const selected = activeDays.find(row => row.date === selectedDate) ?? activeDays.at(-1) ?? null
+
+  return <article className="arena-dash-panel tabular-nums">
+    <div className="arena-dash-panel-head">
+      <div>
+        <h3 className="arena-dash-panel-title">
+          <CalendarDays aria-hidden="true" className="w-4 h-4 text-sky-400" />
+          <span>プレイ日別セッション推移{activeDays.length > 0 ? `（実プレイ${activeDays.length}日分）` : ""}</span>
+        </h3>
+        <p className="arena-dash-panel-sub">空白日を省き、記録のある日の勝敗バランスだけを表示</p>
+      </div>
+      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+        <span>緑＝勝 / 赤＝敗</span>
+        {activeDays.length > 7 && (
+          <button type="button" onClick={() => setShowAllDays(v => !v)} className="text-[#ffe359] font-bold hover:underline">
+            {showAllDays ? "最新7日に戻す" : `全${activeDays.length}日`}
+          </button>
+        )}
+      </div>
+    </div>
+
+    {visibleDays.length > 0 ? (
+      <>
+        <div className="arena-dash-sessions" role="group" aria-label="プレイ日別セッション">
+          {visibleDays.map(row => {
+            const winPct = row.matches > 0 ? (row.wins / row.matches) * 100 : 0
+            const lossPct = row.matches > 0 ? (row.losses / row.matches) * 100 : 0
+            const isSel = selected?.date === row.date
+            return <button
+              key={row.date}
+              type="button"
+              aria-pressed={isSel}
+              onClick={() => setSelectedDate(row.date)}
+              className={`arena-dash-session-row${isSel ? " is-sel" : ""}`}
+            >
+              <strong className="text-slate-200">{dayLabel(row.date)}</strong>
+              <span className="arena-dash-session-track" aria-hidden="true">
+                {row.wins > 0 && <span className="arena-dash-session-win" style={{ width: `${winPct}%` }} />}
+                {row.losses > 0 && <span className="arena-dash-session-loss" style={{ width: `${lossPct}%` }} />}
+                {row.draws > 0 && <span className="arena-dash-session-draw" style={{ width: `${Math.max(0, 100 - winPct - lossPct)}%` }} />}
+              </span>
+              <span className="arena-dash-session-stat">
+                <strong className="text-white">{row.win_rate !== null ? `${Math.round(row.win_rate)}%` : "—"}</strong>{" "}
+                <span className="text-muted-foreground">({row.wins}W-{row.losses}L)</span>
+              </span>
+            </button>
+          })}
+        </div>
+        {selected && (
+          <div className="arena-dash-session-foot" aria-live="polite">
+            <span>
+              選択中：<strong className="text-[#ffce00]">{dayLabel(selected.date)}</strong>（{selected.matches}試合）
+            </span>
+            <span>
+              <strong className="text-emerald-400">{selected.wins}勝</strong>{" "}
+              <strong className="text-rose-400">{selected.losses}敗</strong>
+              {selected.draws > 0 ? ` ${selected.draws}分` : ""} · 勝率 <strong className="text-white">{rate(selected.win_rate)}</strong>
+            </span>
+          </div>
+        )}
+      </>
+    ) : (
+      <div className="rounded-xl border border-dashed border-white/15 bg-[rgba(9,14,29,0.5)] p-6 text-center text-xs text-muted-foreground">
+        直近{trendDays}日間の保存済みプレイ記録がまだありません。自動同期をONにすると日別推移が蓄積されます。
+      </div>
+    )}
+  </article>
+}
+
+function ProStatsTable({ rows, dimension, onSelect, compact = false }: {
+  rows: AnalysisRow[]; dimension: "character" | "mode" | "map" | "map_character"; onSelect?: (row: AnalysisRow) => void; compact?: boolean
+}) {
+  const [sort, setSort] = useState<"matches" | "win_rate" | "gap">("matches")
+  const [expanded, setExpanded] = useState(false)
+
+  const sorted = [...rows].sort((a, b) =>
+    sort === "win_rate"
+      ? (b.win_rate ?? -1) - (a.win_rate ?? -1) || b.matches - a.matches
+      : sort === "gap"
+        ? (a.gap ?? Infinity) - (b.gap ?? Infinity) || b.matches - a.matches
+        : b.matches - a.matches
+  )
+
+  const limit = compact ? 5 : 15
+  const visible = compact ? sorted.slice(0, limit) : expanded ? sorted : sorted.slice(0, limit)
+
+  if (!rows.length) {
+    return <p className="rounded-xl border border-dashed border-white/15 bg-[rgba(9,14,29,0.45)] p-6 text-center text-sm text-muted-foreground">
+      この条件の戦績はまだありません。
+    </p>
+  }
+
+  return <div className="space-y-3">
+    {!compact && (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {rows.length}件{onSelect ? " · 項目を押すとその条件に絞り込み" : ""} · 紫の目印は同条件の全体勝率
+        </p>
+        <div className="arena-tier-seg-group" role="group" aria-label="並び替え">
+          {([
+            ["matches", "試合数順"],
+            ["win_rate", "勝率順"],
+            ["gap", "全体差が低い順"],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={sort === key}
+              onClick={() => setSort(key)}
+              className={`arena-tier-seg-btn${sort === key ? " is-active" : ""}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+
+    <div className="arena-table-wrap" tabIndex={0} role="region" aria-label="戦績比較テーブル">
+      <table className="arena-pro-table tabular-nums">
+        <thead>
+          <tr>
+            <th>{dimension === "character" ? "キャラ" : dimension === "mode" ? "モード" : dimension === "map" ? "マップ" : "キャラ × マップ"}</th>
+            {!compact && <th>試合数</th>}
+            <th>戦績</th>
+            <th>自分勝率</th>
+            <th>全体勝率</th>
+            <th>全体差</th>
+            {!compact && <th>信頼度</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map(row => {
+            const isChar = dimension === "character" || dimension === "map_character"
+            const info = isChar ? getBrawlerInfo(row.label) : null
+            const title = isChar ? info!.nameJa : dimension === "mode" ? translateMode(row.label) : translateMap(row.label)
+            const subtitle = row.map
+              ? `${translateMap(row.map)}${row.mode ? ` · ${translateMode(row.mode)}` : ""}`
+              : dimension === "map" && row.mode
+                ? translateMode(row.mode)
+                : null
+
+            return <tr key={row.id}>
+              <td>
+                <button
+                  type="button"
+                  disabled={!onSelect}
+                  onClick={() => onSelect?.(row)}
+                  className="arena-pro-name-btn"
+                >
+                  {isChar ? (
+                    <Avatar className="size-8 shrink-0 rounded-lg border border-white/15">
+                      <AvatarImage src={info!.imageUrl} alt="" />
+                      <AvatarFallback>{info!.nameJa.slice(0, 1)}</AvatarFallback>
+                    </Avatar>
+                  ) : (
+                    <Avatar className="size-8 shrink-0 rounded-lg bg-white/5 border border-white/10 p-1">
+                      <AvatarImage src={getModeIconUrl(row.mode || row.label)} alt="" className="object-contain" />
+                      <AvatarFallback><MapPin className="size-4 text-purple-300" /></AvatarFallback>
+                    </Avatar>
+                  )}
+                  <span className="min-w-0 text-left">
+                    <span className="block font-extrabold text-white truncate">{title}</span>
+                    {subtitle && <span className="block text-[11px] text-muted-foreground truncate">{subtitle}</span>}
+                  </span>
+                </button>
+              </td>
+              {!compact && <td className="font-bold text-slate-200">{row.matches}戦</td>}
+              <td className="text-xs text-muted-foreground">
+                <strong className="text-emerald-400">{row.wins}勝</strong>{" "}
+                <strong className="text-rose-400">{row.losses}敗</strong>
+                {row.draws > 0 ? ` ${row.draws}分` : ""}
+                {compact ? <span className="ml-1 opacity-75">({row.matches})</span> : null}
+              </td>
+              <td><WinRateCell row={row} /></td>
+              <td className="text-muted-foreground">{rate(row.reference_win_rate)}</td>
+              <td><GapPill row={row} /></td>
+              {!compact && <td><EvidencePill row={row} /></td>}
+            </tr>
+          })}
+        </tbody>
+      </table>
+    </div>
+
+    {!compact && rows.length > limit && (
+      <Button variant="outline" size="sm" onClick={() => setExpanded(v => !v)}>
+        {expanded ? `${limit}件に戻す` : `全${rows.length}件を表示`}
+      </Button>
+    )}
   </div>
 }
 
-function Advice({ rows, kind, onSelect }: { rows: AnalysisRow[]; kind: "practice" | "strength"; onSelect: (row: AnalysisRow) => void }) {
-  return <Card className={`relative overflow-hidden bg-gradient-to-br from-card via-card shadow-lg ${kind === "practice" ? "to-red-950/20 border-red-500/40" : "to-purple-950/20 border-purple-500/40"}`}>
-    <div className={`pointer-events-none absolute -right-8 -top-8 size-32 rounded-full blur-2xl ${kind === "practice" ? "bg-red-500/10" : "bg-purple-500/10"}`} />
-    <CardHeader><CardTitle className={`flex items-center gap-2 font-extrabold ${kind === "practice" ? "text-red-400" : "text-purple-400"}`}>{kind === "practice" ? <Target className="size-5 text-red-400" /> : <Sparkles className="size-5 text-yellow-400" />}{kind === "practice" ? "要練習（アドバイス）" : "あなたの得意キャラ"}</CardTitle>
-      <CardDescription>{kind === "practice" ? "次に振り返りたいキャラとマップ" : "試合数と勝率から見つけた、頼れる候補"}</CardDescription></CardHeader>
-    <CardContent className="space-y-3">
-      {rows.length ? rows.map(row => <button type="button" key={`${row.dimension}-${row.id}`} onClick={() => onSelect(row)} className={`w-full rounded-xl border bg-card/60 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${kind === "practice" ? "border-red-500/20 hover:border-red-400/60" : "border-purple-500/25 hover:border-purple-400/60"}`}>
-        <div className="flex items-center justify-between gap-2"><CharacterLabel name={row.label} /><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></div>
-        {row.map && <p className="mt-2 text-xs text-muted-foreground">{translateMap(row.map)} · {translateMode(row.mode || "")}</p>}
-        <div className="mt-3 flex flex-wrap items-center gap-2"><Badge className={`border font-bold ${kind === "practice" ? "bg-red-500/10 text-red-400 border-red-500/30" : "bg-purple-500/15 text-purple-300 border-purple-500/30"}`}>{row.basis === "personal" ? `勝率 ${rate(row.win_rate)}` : `全体との差 ${points(row.gap)}`}</Badge><span className="text-xs text-muted-foreground">{row.wins}勝 {row.losses}敗 · {row.matches}試合</span></div>
-        <p className="mt-2 text-[11px] text-muted-foreground">{row.basis === "personal" ? "個人成績からの候補 · 全体との比較データは不足" : `同条件の${row.comparison_matches}戦で比較${row.supported ? "" : " · まだ振れのある候補"}`}</p>
-      </button>) : <div className="rounded-xl bg-secondary/20 p-4 text-sm leading-relaxed text-muted-foreground">{kind === "practice" ? "今のデータでは要練習の候補はありません。マップ別の成績から気になる試合を振り返ってみましょう。" : "得意キャラを見つけるには、もう少し戦績が必要です。同期して記録を増やしましょう。"}</div>}
-    </CardContent>
-  </Card>
+function PairProTable({ rows, side }: { rows: AnalysisRow[]; side: "allies" | "opponents" }) {
+  return <article className="arena-dash-panel">
+    <div className="arena-dash-panel-head">
+      <div>
+        <h3 className={`arena-dash-panel-title ${side === "allies" ? "text-emerald-400" : "text-rose-400"}`}>
+          {side === "allies" ? <Users aria-hidden="true" className="w-4 h-4" /> : <Swords aria-hidden="true" className="w-4 h-4" />}
+          <span>{side === "allies" ? "味方にいるときの成績" : "敵にいるときの成績"}</span>
+        </h3>
+        <p className="arena-dash-panel-sub">
+          {side === "allies" ? "勝ちやすい傾向のある味方から表示" : "勝ちにくい傾向のある相手から表示"} · 5対戦以上
+        </p>
+      </div>
+    </div>
+    {rows.length > 0 ? (
+      <div className="arena-table-wrap" tabIndex={0} role="region" aria-label={side === "allies" ? "味方相性テーブル" : "相手相性テーブル"}>
+        <table className="arena-pro-table tabular-nums">
+          <thead>
+            <tr>
+              <th>{side === "allies" ? "味方" : "相手"}</th>
+              <th>戦績</th>
+              <th>勝率</th>
+              <th>目安幅</th>
+              <th>全体参考</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => {
+              const info = getBrawlerInfo(row.label)
+              const wrTone = (row.win_rate ?? 50) >= 55 ? "is-win" : (row.win_rate ?? 50) < 45 ? "is-loss" : "is-mid"
+              return <tr key={row.id}>
+                <td>
+                  <div className="flex items-center gap-2">
+                    <Avatar className="size-7 shrink-0 rounded-lg border border-white/15">
+                      <AvatarImage src={info.imageUrl} alt="" />
+                      <AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback>
+                    </Avatar>
+                    <strong className="text-white">{info.nameJa}</strong>
+                  </div>
+                </td>
+                <td className="text-xs text-muted-foreground">{row.wins}W {row.losses}L ({row.matches})</td>
+                <td><span className={`arena-dash-pill ${wrTone}`}>{rate(row.win_rate)}</span></td>
+                <td className="text-[11px] text-muted-foreground">{row.interval_low}〜{row.interval_high}%</td>
+                <td className="text-xs text-muted-foreground">{rate(row.reference_win_rate)}</td>
+              </tr>
+            })}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        5対戦以上のデータがありません。期間を広げるか、自動同期で戦績を蓄積してください。
+      </p>
+    )}
+  </article>
 }
 
-function Spotlight({ data, onCharacter, onPairs }: { data: Analysis; onCharacter: (row: AnalysisRow) => void; onPairs: () => void }) {
-  const picks = [...data.characters].sort((a, b) => b.wins - a.wins || b.matches - a.matches).slice(0, 3)
-  return <Card className="overflow-hidden border-2 border-purple-500/30 bg-gradient-to-r from-purple-950/40 via-background to-blue-950/40 shadow-xl backdrop-blur-md">
-    <CardHeader className="pb-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-xl font-black text-purple-400"><Crown className="size-6 text-yellow-400" />戦績・相性アナライザー</CardTitle><CardDescription className="mt-1 text-xs">あなたの活躍と、対戦したキャラの傾向をひと目で</CardDescription></div><Badge className="border border-purple-500/40 bg-purple-500/10 px-3 py-1 text-purple-300">{data.summary.matches}試合データ</Badge></div></CardHeader>
-    <CardContent><div className="grid gap-6 md:grid-cols-2">
-      {[{ rows: picks, enemy: false }, { rows: data.opponents.slice(0, 3), enemy: true }].map(group => <div key={String(group.enemy)} className={`space-y-3 rounded-2xl border bg-secondary/20 p-4 ${group.enemy ? "border-red-500/20" : "border-green-500/20"}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2"><span className={`flex items-center gap-1.5 text-sm font-bold ${group.enemy ? "text-red-400" : "text-green-400"}`}>{group.enemy ? <ShieldAlert className="size-4" /> : <CheckCircle2 className="size-4" />}{group.enemy ? "敵にいるときの対戦成績" : "あなたの勝利貢献キャラ"}</span><span className="text-[10px] text-muted-foreground">{group.enemy ? "5対戦以上のキャラ" : "勝利数 TOP3"}</span></div>
-        {group.rows.length ? group.rows.map((row, index) => <button type="button" key={row.id} onClick={() => group.enemy ? onPairs() : onCharacter(row)} className={`flex w-full items-center justify-between gap-2 sm:gap-3 rounded-xl border bg-card/60 p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${group.enemy ? "border-red-500/10 hover:border-red-500/40" : "border-green-500/10 hover:border-green-500/40"}`}>
-          <span className="flex min-w-0 items-center gap-2"><span className={`text-sm font-extrabold ${group.enemy ? "text-red-400" : "text-green-400"}`}>#{index + 1}</span><span className="min-w-0"><CharacterLabel name={row.label} /><span className="mt-1 block text-[10px] text-muted-foreground">{row.wins}勝 {row.losses}敗 · {row.matches}{group.enemy ? "対戦" : "試合"}</span></span></span>
-          <Badge className={`shrink-0 border text-xs font-black ${group.enemy ? "border-red-500/30 bg-red-500/20 text-red-400" : "border-green-500/30 bg-green-500/20 text-green-400"}`}>{group.enemy ? `敗北率 ${rate(row.decided ? row.losses / row.decided * 100 : null)}` : `勝率 ${rate(row.win_rate)}`}</Badge>
-        </button>) : <p className="py-4 text-center text-xs text-muted-foreground">{group.enemy ? "5対戦以上の3対3データがまだありません。" : "この条件の戦績はまだありません。"}</p>}
-        <button type="button" onClick={group.enemy ? onPairs : () => { if (picks[0]) onCharacter(picks[0]) }} disabled={!group.rows.length} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-purple-400 disabled:opacity-50">{group.enemy ? "味方・敵との相性を詳しく見る" : "キャラを押して成績を見る"}<ChevronRight className="size-3" /></button>
-      </div>)}
-    </div></CardContent>
-  </Card>
-}
-
-function MetaGap({ rows, onSelect }: { rows: AnalysisRow[]; onSelect: (row: AnalysisRow) => void }) {
-  const comparable = rows.filter(row => row.gap !== null).slice(0, 5)
-  return <Card className="border-primary/20 bg-card/80 shadow-lg backdrop-blur-sm"><CardHeader><CardTitle className="flex items-center gap-2"><TrendingUp className="size-5 text-primary" />メタ・ギャップ分析</CardTitle><CardDescription>同じキャラ・マップ・モードで、全体との差を確認</CardDescription></CardHeader><CardContent className="space-y-4">
-    {comparable.length ? comparable.map(row => <div key={row.id} className="space-y-3 rounded-xl border border-border/40 bg-secondary/20 p-3"><button type="button" onClick={() => onSelect(row)} className="flex w-full items-center justify-between gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-primary"><CharacterLabel name={row.label} /><ChevronRight className="size-4 text-purple-400" /></button><WinRateBar row={row} /><p className="text-[11px] text-muted-foreground">{row.matches}試合 <span className="ml-2"><Evidence row={row} /></span></p></div>) : <div className="space-y-3 rounded-xl bg-secondary/20 p-4"><div className="flex -space-x-2" aria-hidden="true">{rows.slice(0, 3).map(row => <Avatar key={row.id} className="size-10 border-2 border-card"><AvatarImage src={getBrawlerInfo(row.label).imageUrl} /><AvatarFallback>{getBrawlerInfo(row.label).nameJa.slice(0, 1)}</AvatarFallback></Avatar>)}</div><p className="text-sm text-muted-foreground">同条件の全体データがまだ十分ではありません。キャラ別では、自分の勝率と試合数を確認できます。</p></div>}
-  </CardContent></Card>
-}
-
-function PairList({ rows, side }: { rows: AnalysisRow[]; side: "allies" | "opponents" }) {
-  return <Card className={`${panelClass} ${side === "allies" ? "border-green-500/25 bg-gradient-to-br from-card to-green-950/20" : "border-red-500/25 bg-gradient-to-br from-card to-red-950/20"}`}><CardHeader><CardTitle className={`flex items-center gap-2 text-base ${side === "allies" ? "text-green-400" : "text-red-400"}`}>{side === "allies" ? <Users className="size-5" /> : <Swords className="size-5" />}{side === "allies" ? "味方にいるときの成績" : "敵にいるときの成績"}</CardTitle>
-    <CardDescription>{side === "allies" ? "勝ちやすい傾向のある味方から表示" : "勝ちにくい傾向のある敵から表示"} · 試合数による振れも考慮</CardDescription></CardHeader>
-    <CardContent className="space-y-3">{rows.length ? rows.map(row => <div key={row.id} className="rounded-xl border border-border/50 bg-secondary/15 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-3"><CharacterLabel name={row.label} /><span className="font-bold tabular-nums">{rate(row.win_rate)}</span></div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>{row.wins}勝 {row.losses}敗 · {row.matches}対戦</span><Evidence row={row} /></div>
-      <p className="mt-1 text-[11px] text-muted-foreground">目安幅 {row.interval_low}〜{row.interval_high}%{row.reference_win_rate !== null ? ` · 全体参考 ${rate(row.reference_win_rate)}` : ""}</p>
-    </div>) : <p className="text-sm leading-relaxed text-muted-foreground">5対戦以上のデータがありません。期間を広げるか、戦績を同期して蓄積してください。</p>}</CardContent>
-  </Card>
-}
-
-export default function PlayerAnalysis({ playerTag, revision }: { playerTag: string; revision: number }) {
+export default function PlayerAnalysis({
+  playerTag,
+  revision,
+  activeTab,
+  days,
+  matchType,
+  recentBattles = [],
+  onNavigateTab,
+  onSummaryMeta,
+}: {
+  playerTag: string
+  revision: number
+  activeTab: DashboardTab
+  days: string
+  matchType: string
+  recentBattles?: RecentBattlePreview[]
+  onNavigateTab: (tab: DashboardTab) => void
+  onSummaryMeta?: (meta: { brawlerCount: number; matchCount: number }) => void
+}) {
   useBrawlerCatalog()
-  const [days, setDays] = useState("30")
-  const [type, setType] = useState("all")
-  const [hero, setHero] = useState("all")
-  const [mode, setMode] = useState("all")
-  const [map, setMap] = useState("all")
+  const [context, setContext] = useState({ scopeType: matchType, hero: "all", mode: "all", map: "all" })
+  const [modeSubTab, setModeSubTab] = useState<"modes" | "maps" | "map_characters">("modes")
   const [retry, setRetry] = useState(0)
-  const [view, setView] = useState("overview")
-  const [trendOpen, setTrendOpen] = useState(false)
   const [result, setResult] = useState<{ key: string; data?: Analysis; error?: string }>({ key: "" })
-  const query = new URLSearchParams({ days, match_type: type, hero, mode, map_id: map }).toString()
+
+  const hero = context.scopeType === matchType ? context.hero : "all"
+  const mode = context.scopeType === matchType ? context.mode : "all"
+  const map = context.scopeType === matchType ? context.map : "all"
+
+  const query = new URLSearchParams({ days, match_type: matchType, hero, mode, map_id: map }).toString()
   const requestKey = `${playerTag}:${revision}:${query}:${retry}`
   const loading = result.key !== requestKey
   const data = result.data
@@ -219,67 +521,362 @@ export default function PlayerAnalysis({ playerTag, revision }: { playerTag: str
         const response = await fetch(`${API_URL}/player/${encodeURIComponent(playerTag.replace(/^#+/, ""))}/analysis?${query}`, { signal: controller.signal })
         if (!response.ok) throw new Error("保存済みの戦績分析を取得できませんでした。")
         const analysis: Analysis = await response.json()
-        if (active) setResult({ key: requestKey, data: analysis })
+        if (active) {
+          setResult({ key: requestKey, data: analysis })
+          onSummaryMeta?.({ brawlerCount: analysis.characters.length, matchCount: analysis.summary.matches })
+        }
       } catch (error) {
-        if (active && !controller.signal.aborted) setResult({ key: requestKey, error: error instanceof Error ? error.message : "分析の取得に失敗しました。" })
+        if (active && !controller.signal.aborted) {
+          setResult({ key: requestKey, error: error instanceof Error ? error.message : "分析の取得に失敗しました。" })
+        }
       }
     }
     load()
     return () => { active = false; controller.abort() }
+    // onSummaryMeta is a stable setter wrapper in PlayerView
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerTag, query, requestKey])
 
-  function resetContext() { setHero("all"); setMode("all"); setMap("all") }
-  function focusRow(row: AnalysisRow, dimension: string) {
-    setView(dimension === "character" ? "characters" : "contexts")
-    if (dimension === "character" || dimension === "map_character") setHero(row.label)
-    if (dimension === "mode") { setMode(row.label); setMap("all") }
-    if (dimension === "map") { setMode(row.mode || "all"); setMap(row.label) }
-    if (dimension === "map_character") { setMode(row.mode || "all"); setMap(row.map || "all") }
+  if (activeTab === "battles" || activeTab === "roster") {
+    return null
   }
 
-  return <section aria-label="戦績分析" aria-busy={loading} className="space-y-6">
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h2 className="flex items-center gap-2 text-xl font-extrabold"><BarChart3 className="size-5 text-purple-400" />あなたの戦績分析</h2>
-        <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:min-w-80">
-          <FilterSelect label="分析期間" value={days} onChange={setDays} options={[7, 30, 60].map(value => ({ value: String(value), label: `直近${value}日` }))} />
-          <FilterSelect label="試合種別" value={type} onChange={value => { setType(value); resetContext() }} options={[{ value: "all", label: "通常＋ガチバトル" }, { value: "normal", label: "通常マッチ" }, { value: "gachi", label: "ガチバトル" }]} />
-        </div>
+  function resetContext() {
+    setContext({ scopeType: matchType, hero: "all", mode: "all", map: "all" })
+  }
+
+  function focusRow(row: AnalysisRow, dimension: string) {
+    if (dimension === "character") {
+      setContext({ scopeType: matchType, hero: row.label, mode, map })
+      onNavigateTab("brawlers")
+    } else if (dimension === "mode") {
+      setContext({ scopeType: matchType, hero, mode: row.label, map: "all" })
+      onNavigateTab("modes")
+    } else if (dimension === "map") {
+      setContext({ scopeType: matchType, hero, mode: row.mode || "all", map: row.label })
+      onNavigateTab("modes")
+    } else if (dimension === "map_character") {
+      setContext({ scopeType: matchType, hero: row.label, mode: row.mode || "all", map: row.map || "all" })
+      onNavigateTab("modes")
+    }
+  }
+
+  // Pick smart positive highlight (fallback from strengths -> top positive-gap brawler so no empty void!)
+  const topStrength = data?.strengths[0] ?? data?.characters
+    .filter(c => c.matches >= 3 && (c.gap !== null ? c.gap > 0 : (c.win_rate ?? 0) >= 55))
+    .sort((a, b) => (b.gap ?? (b.win_rate ?? 0) - 50) - (a.gap ?? (a.win_rate ?? 0) - 50) || b.matches - a.matches)[0] ?? null
+  const topPractice = data?.practice[0] ?? null
+  const topEnemy = data?.opponents[0] ?? null
+
+  return <section aria-label="戦績分析" aria-busy={loading} className="space-y-4">
+    {/* Collapsible Detailed Context Filter */}
+    <details className="rounded-xl border border-white/10 bg-[rgba(14,22,44,0.72)] px-4">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-bold text-slate-300">
+        <span className="flex items-center gap-2">
+          <Filter aria-hidden="true" className="size-3.5 text-[#ffce00]" />
+          <span>キャラ・モード・マップで詳細絞り込み</span>
+          {(hero !== "all" || mode !== "all" || map !== "all") && (
+            <Badge className="border border-[#ffce00]/40 bg-[#ffce00]/15 text-[#ffe359] text-[10px]">適用中</Badge>
+          )}
+        </span>
+        <ChevronRight aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      </summary>
+      <div className="grid gap-3 pb-4 pt-1 sm:grid-cols-3">
+        <FilterSelect
+          label="分析キャラ"
+          value={hero}
+          disabled={loading}
+          onChange={next => setContext({ scopeType: matchType, hero: next, mode, map })}
+          options={[{ value: "all", label: "全キャラ" }, ...(data?.options.heroes || []).map(value => ({ value, label: getBrawlerInfo(value).nameJa }))]}
+        />
+        <FilterSelect
+          label="分析モード"
+          value={mode}
+          disabled={loading}
+          onChange={next => setContext({ scopeType: matchType, hero, mode: next, map: "all" })}
+          options={[{ value: "all", label: "全モード" }, ...(data?.options.modes || []).map(value => ({ value, label: translateMode(value) }))]}
+        />
+        <FilterSelect
+          label="分析マップ"
+          value={map}
+          disabled={loading}
+          onChange={next => setContext({ scopeType: matchType, hero, mode, map: next })}
+          options={[{ value: "all", label: "全マップ" }, ...(data?.options.maps || []).map(value => ({ value, label: translateMap(value) }))]}
+        />
       </div>
-      <details className="rounded-xl border border-primary/15 bg-secondary/10 px-4">
-        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-3 text-xs font-semibold text-muted-foreground"><span className="flex items-center gap-2"><Filter className="size-3.5 text-purple-400" />キャラ・モード・マップで絞り込む</span><ChevronRight className="size-3.5" /></summary>
-        <div className="grid gap-3 pb-4 sm:grid-cols-3">
-          <FilterSelect label="分析キャラ" value={hero} disabled={loading} onChange={setHero} options={[{ value: "all", label: "全キャラ" }, ...(data?.options.heroes || []).map(value => ({ value, label: getBrawlerInfo(value).nameJa }))]} />
-          <FilterSelect label="分析モード" value={mode} disabled={loading} onChange={value => { setMode(value); setMap("all") }} options={[{ value: "all", label: "全モード" }, ...(data?.options.modes || []).map(value => ({ value, label: translateMode(value) }))]} />
-          <FilterSelect label="分析マップ" value={map} disabled={loading} onChange={setMap} options={[{ value: "all", label: "全マップ" }, ...(data?.options.maps || []).map(value => ({ value, label: translateMap(value) }))]} />
-        </div>
-      </details>
-      {(hero !== "all" || mode !== "all" || map !== "all") && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">絞り込み中</span>{[hero !== "all" ? getBrawlerInfo(hero).nameJa : "", mode !== "all" ? translateMode(mode) : "", map !== "all" ? translateMap(map) : ""].filter(Boolean).map(label => <Badge key={label} className="border border-purple-500/30 bg-purple-500/15 text-purple-300">{label}</Badge>)}<Button variant="ghost" size="sm" onClick={resetContext} className="text-xs">絞り込みを解除</Button></div>}
-    </div>
-    {loading ? <div role="status" className="rounded-xl border border-border/50 p-12 text-center text-sm text-muted-foreground"><RefreshCw className="mx-auto mb-3 size-5 animate-spin" />保存済みの戦績を分析中…</div>
-      : result.error ? <div role="alert" className="space-y-3 rounded-xl border border-destructive/30 p-6 text-center"><p className="text-sm">{result.error}</p><Button variant="outline" onClick={() => setRetry(value => value + 1)}>分析を再取得</Button></div>
-      : data && <>
-        {data.coverage.truncated && <p role="status" className="rounded-lg border border-amber-500/30 p-3 text-sm text-amber-400">保存済み戦績が多いため、最新10,000試合に限定して分析しています。</p>}
-        {!data.coverage.reference_available && <p role="status" className="text-sm text-amber-400">全体の比較データを取得できていません。個人成績のみ表示しています。</p>}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[{ label: "勝率", value: rate(data.summary.win_rate), detail: `${data.summary.wins}勝 ${data.summary.losses}敗 ${data.summary.draws}分`, Icon: CheckCircle2, color: "text-green-400 border-green-500/20 bg-green-500/5" },
-            { label: "分析試合数", value: data.summary.matches.toLocaleString(), detail: `${data.summary.active_days}日分のプレイ記録`, Icon: Swords, color: "text-purple-400 border-purple-500/20 bg-purple-500/5" },
-            { label: "最長連勝", value: `${data.summary.best_win_streak}連勝`, detail: "", Icon: Trophy, color: "text-yellow-400 border-yellow-500/20 bg-yellow-500/5" },
-            { label: `前${data.trend.days}日との勝率差`, value: points(data.trend.delta), detail: data.trend.comparable ? `直近 ${rate(data.trend.current.win_rate)} / 前期 ${rate(data.trend.previous.win_rate)}` : "比較できる戦績を蓄積中", Icon: TrendingUp, color: "text-blue-400 border-blue-500/20 bg-blue-500/5" }].map(item => <div key={item.label} className={`rounded-xl border p-3 ${item.color}`}><div className="flex items-center gap-2 text-[11px] font-bold"><item.Icon className="size-4 shrink-0" />{item.label}</div><p className="mt-1.5 text-xl sm:text-2xl font-black tabular-nums">{item.value}</p>{item.detail && <p className="mt-1 text-[10px] text-muted-foreground">{item.detail}</p>}</div>)}
-        </div>
-        <Tabs value={view} onValueChange={setView} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-2 gap-1 bg-secondary/40 p-1 group-data-horizontal/tabs:h-auto sm:grid-cols-4">
-            <TabsTrigger value="overview" className="min-h-11 px-2 text-xs sm:text-sm gap-1 sm:gap-1.5 font-bold"><Sparkles className="size-4 text-yellow-400" />おすすめ・改善点</TabsTrigger><TabsTrigger value="characters" className="min-h-11 px-2 text-xs sm:text-sm gap-1 sm:gap-1.5 font-bold"><Trophy className="size-4 text-purple-400" />キャラ別</TabsTrigger><TabsTrigger value="contexts" className="min-h-11 px-2 text-xs sm:text-sm gap-1 sm:gap-1.5 font-bold"><MapPin className="size-4 text-blue-400" />モード・マップ</TabsTrigger><TabsTrigger value="pairs" className="min-h-11 px-2 text-xs sm:text-sm gap-1 sm:gap-1.5 font-bold"><Users className="size-4 text-green-400" />味方・敵との相性</TabsTrigger>
-          </TabsList>
-          <TabsContent value="overview" className="space-y-5">
-            <Spotlight data={data} onCharacter={row => focusRow(row, "character")} onPairs={() => setView("pairs")} />
-            <div className="grid items-start gap-6 md:grid-cols-2"><MetaGap rows={data.characters} onSelect={row => focusRow(row, "character")} /><div className="space-y-6"><Advice rows={data.strengths} kind="strength" onSelect={row => focusRow(row, "character")} /><Advice rows={data.practice} kind="practice" onSelect={row => focusRow(row, row.dimension || "character")} /></div></div>
-            <details open={trendOpen} onToggle={event => setTrendOpen(event.currentTarget.open)} className="rounded-xl border border-primary/20 bg-card/40 p-4"><summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><TrendingUp className="size-5 text-primary" />成績の推移を見る</summary>{trendOpen && <div className="mt-4 space-y-3"><p className="text-xs text-muted-foreground">直近{data.trend.days}日：{data.trend.current.wins}勝 {data.trend.current.losses}敗 ／ 前{data.trend.days}日：{data.trend.previous.wins}勝 {data.trend.previous.losses}敗</p><TrendChart timeline={data.timeline} /><p className="text-xs leading-relaxed text-muted-foreground">対戦条件が変わると勝率も変わります。キャラ・モード・マップを絞ると同じ条件で推移を確認できます。</p></div>}</details>
-          </TabsContent>
-          <TabsContent value="characters" className="space-y-3"><h3 className="font-bold">キャラクター別の成績</h3><p className="text-xs leading-relaxed text-muted-foreground">キャラを押すとその戦績に絞り込めます。紫の目印は、同じ条件の全体勝率です。</p><StatsCards rows={data.characters} dimension="character" onSelect={row => focusRow(row, "character")} /></TabsContent>
-          <TabsContent value="contexts" className="space-y-6"><div className="space-y-3"><h3 className="flex items-center gap-2 font-bold"><Swords className="size-4 text-purple-400" />モード別</h3><StatsCards rows={data.modes} dimension="mode" onSelect={row => focusRow(row, "mode")} /></div><div className="space-y-3"><h3 className="flex items-center gap-2 font-bold"><MapPin className="size-4 text-blue-400" />マップ別</h3><StatsCards rows={data.maps} dimension="map" onSelect={row => focusRow(row, "map")} /></div><div className="space-y-3"><h3 className="font-bold">キャラ × マップ</h3><StatsCards rows={data.map_characters} dimension="map_character" onSelect={row => focusRow(row, "map_character")} /></div></TabsContent>
-          <TabsContent value="pairs" className="space-y-4"><p className="text-sm leading-relaxed text-muted-foreground">勝敗が決まった3対3の{data.pair_matches}試合から集計。5対戦以上のキャラを表示します。味方・敵の編成全体やプレイヤーの影響を含む傾向です。自分のキャラ・モード・マップを絞って確認できます。</p><div className="grid gap-4 lg:grid-cols-2"><PairList rows={data.allies} side="allies" /><PairList rows={data.opponents} side="opponents" /></div></TabsContent>
-        </Tabs>
-      </>}
+    </details>
+
+    {(hero !== "all" || mode !== "all" || map !== "all") && (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-muted-foreground">絞り込み中:</span>
+        {[hero !== "all" ? getBrawlerInfo(hero).nameJa : "", mode !== "all" ? translateMode(mode) : "", map !== "all" ? translateMap(map) : ""]
+          .filter(Boolean)
+          .map(label => (
+            <Badge key={label} className="border border-purple-500/35 bg-purple-500/15 text-purple-200">{label}</Badge>
+          ))}
+        <Button variant="ghost" size="sm" onClick={resetContext} className="h-7 px-2 text-xs text-[#ffe359]">
+          絞り込みを解除
+        </Button>
+      </div>
+    )}
+
+    {loading ? (
+      <div role="status" className="arena-dash-panel py-14 items-center justify-center text-center text-sm text-muted-foreground">
+        <RefreshCw className="size-5 animate-spin text-[#ffce00]" />
+        <span>保存済みの戦績を分析中…</span>
+      </div>
+    ) : result.error ? (
+      <div role="alert" className="arena-dash-panel border-destructive/40 items-center text-center py-8">
+        <p className="text-sm text-rose-300">{result.error}</p>
+        <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>分析を再取得</Button>
+      </div>
+    ) : data && (
+      <>
+        {data.coverage.truncated && (
+          <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
+            保存済み戦績が多いため、最新10,000試合に限定して分析しています。
+          </p>
+        )}
+        {!data.coverage.reference_available && (
+          <p role="status" className="text-xs text-amber-300">
+            全体の比較データを取得できていません。個人成績のみ表示しています。
+          </p>
+        )}
+
+        {activeTab === "summary" && (
+          <div className="space-y-4">
+            {/* Row 1: Win-Rate Donut + Form Dots | Active-Day Session Bars */}
+            <div className="arena-dash-pulse">
+              <DonutPulseCard data={data} recentBattles={recentBattles} matchType={matchType} />
+              <SessionBarsCard timeline={data.timeline} trendDays={data.filters.days} />
+            </div>
+
+            {/* Row 2: Pro Meta-Gap Table | Coaching Highlights & Recent 3 Battles */}
+            <div className="arena-dash-bento">
+              <article className="arena-dash-panel">
+                <div className="arena-dash-panel-head">
+                  <div>
+                    <h3 className="arena-dash-panel-title">
+                      <BarChart3 aria-hidden="true" className="w-4 h-4 text-[#ffce00]" />
+                      <span>キャラ別メタ・ギャップ</span>
+                    </h3>
+                    <p className="arena-dash-panel-sub">自分勝率と全体平均（紫の目印）を一目で比較</p>
+                  </div>
+                  {data.characters.length > 0 && (
+                    <button type="button" onClick={() => onNavigateTab("brawlers")} className="arena-dash-link-btn">
+                      全{data.characters.length}キャラ表を見る →
+                    </button>
+                  )}
+                </div>
+                <ProStatsTable rows={data.characters} dimension="character" compact onSelect={row => focusRow(row, "character")} />
+              </article>
+
+              <div className="space-y-4">
+                <article className="arena-dash-panel">
+                  <div className="arena-dash-panel-head">
+                    <div>
+                      <h3 className="arena-dash-panel-title">
+                        <Sparkles aria-hidden="true" className="w-4 h-4 text-[#ffce00]" />
+                        <span>注目ポイント &amp; 要改善</span>
+                      </h3>
+                      <p className="arena-dash-panel-sub">勝率と全体差から抽出した次のアクション</p>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {topStrength && (() => {
+                      const info = getBrawlerInfo(topStrength.label)
+                      return <button type="button" onClick={() => focusRow(topStrength, "character")} className="arena-dash-highlight is-good">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Avatar className="size-9 shrink-0 rounded-lg border border-emerald-400/35">
+                            <AvatarImage src={info.imageUrl} alt="" />
+                            <AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 text-left">
+                            <div className="text-xs font-extrabold text-white truncate">好調ピックアップ：{info.nameJa}</div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums truncate">
+                              {topStrength.wins}勝 {topStrength.losses}敗{topStrength.gap !== null ? ` · 全体比 ${points(topStrength.gap)}` : ""}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="arena-dash-pill is-win shrink-0">{rate(topStrength.win_rate)}</span>
+                      </button>
+                    })()}
+
+                    {topPractice && (() => {
+                      const info = getBrawlerInfo(topPractice.label)
+                      return <button type="button" onClick={() => focusRow(topPractice, topPractice.dimension || "character")} className="arena-dash-highlight is-warn">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Avatar className="size-9 shrink-0 rounded-lg border border-rose-400/35">
+                            <AvatarImage src={info.imageUrl} alt="" />
+                            <AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 text-left">
+                            <div className="text-xs font-extrabold text-white truncate">
+                              <Target aria-hidden="true" className="inline w-3.5 h-3.5 text-rose-400 mr-1 -mt-0.5" />
+                              要改善：{info.nameJa}{topPractice.map ? `（${translateMap(topPractice.map)}）` : ""}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums truncate">
+                              {topPractice.wins}勝 {topPractice.losses}敗 · {topPractice.matches}試合
+                              {topPractice.gap !== null ? ` (全体比 ${points(topPractice.gap)})` : ""}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="arena-dash-pill is-loss shrink-0">{rate(topPractice.win_rate)}</span>
+                      </button>
+                    })()}
+
+                    {topEnemy && (() => {
+                      const info = getBrawlerInfo(topEnemy.label)
+                      const lossRate = topEnemy.decided ? (topEnemy.losses / topEnemy.decided) * 100 : null
+                      return <button type="button" onClick={() => onNavigateTab("pairs")} className="arena-dash-highlight is-warn">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Avatar className="size-9 shrink-0 rounded-lg border border-rose-400/35">
+                            <AvatarImage src={info.imageUrl} alt="" />
+                            <AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 text-left">
+                            <div className="text-xs font-extrabold text-white truncate">
+                              <ShieldAlert aria-hidden="true" className="inline w-3.5 h-3.5 text-rose-400 mr-1 -mt-0.5" />
+                              警戒相手：敵の{info.nameJa}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums truncate">
+                              {topEnemy.wins}勝 {topEnemy.losses}敗 · {topEnemy.matches}対戦{lossRate !== null ? `（敗北率 ${lossRate.toFixed(1)}%）` : ""}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="arena-dash-pill is-loss shrink-0">{rate(topEnemy.win_rate)}</span>
+                      </button>
+                    })()}
+
+                    {!topStrength && !topPractice && !topEnemy && (
+                      <p className="rounded-xl bg-[rgba(9,14,29,0.5)] p-4 text-xs leading-relaxed text-muted-foreground">
+                        自動同期で戦績を蓄積すると、好調キャラや要改善ポイントがここに表示されます。
+                      </p>
+                    )}
+                  </div>
+                </article>
+
+                {recentBattles.length > 0 && (
+                  <article className="arena-dash-panel">
+                    <div className="arena-dash-panel-head">
+                      <h3 className="arena-dash-panel-title">
+                        <Swords aria-hidden="true" className="w-4 h-4 text-[#ffce00]" />
+                        <span>直近バトル（最新3件）</span>
+                      </h3>
+                      <button type="button" onClick={() => onNavigateTab("battles")} className="arena-dash-link-btn">
+                        すべての履歴へ →
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {recentBattles.slice(0, 3).map((battle, idx) => {
+                        const bInfo = battle.hero ? getBrawlerInfo(battle.hero) : null
+                        const isRanked = battle.type === "soloRanked" || battle.type === "teamRanked"
+                        const isFriendly = battle.type === "friendly"
+                        const tone = battle.result === "victory" ? "is-win" : battle.result === "defeat" ? "is-loss" : "is-draw"
+                        return <button
+                          key={`${battle.time || "recent"}-${idx}`}
+                          type="button"
+                          onClick={() => onNavigateTab("battles")}
+                          className={`arena-dash-recent-row ${tone} tabular-nums`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {bInfo && (
+                              <Avatar className="size-8 shrink-0 rounded-lg border border-white/15">
+                                <AvatarImage src={bInfo.imageUrl} alt="" />
+                                <AvatarFallback>{bInfo.nameJa.slice(0, 1)}</AvatarFallback>
+                              </Avatar>
+                            )}
+                            <div className="min-w-0 text-left">
+                              <div className="text-xs font-extrabold text-white truncate">
+                                {bInfo?.nameJa || "—"} · {battle.mode ? translateMode(battle.mode) : "—"}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground truncate">
+                                {battle.map ? translateMap(battle.map) : "—"} · {formatShortTime(battle.time)}
+                              </div>
+                            </div>
+                          </div>
+                          <strong className={`text-xs font-black shrink-0 ${isRanked ? "text-purple-300" : isFriendly ? "text-slate-400" : (battle.trophy_change ?? 0) > 0 ? "text-emerald-400" : (battle.trophy_change ?? 0) < 0 ? "text-rose-400" : "text-slate-300"}`}>
+                            {isRanked ? "ランク戦" : isFriendly ? "フレンド" : battle.trophy_change != null ? `${battle.trophy_change > 0 ? "+" : ""}${battle.trophy_change} 🏆` : "—"}
+                          </strong>
+                        </button>
+                      })}
+                    </div>
+                  </article>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "brawlers" && (
+          <article className="arena-dash-panel">
+            <div className="arena-dash-panel-head">
+              <div>
+                <h3 className="arena-dash-panel-title">
+                  <TrendingUp aria-hidden="true" className="w-4 h-4 text-[#ffce00]" />
+                  <span>キャラクター別パフォーマンス</span>
+                </h3>
+                <p className="arena-dash-panel-sub">勝率・全体平均差・信頼度（95% Wilson区間）を一覧比較</p>
+              </div>
+            </div>
+            <ProStatsTable rows={data.characters} dimension="character" onSelect={row => focusRow(row, "character")} />
+          </article>
+        )}
+
+        {activeTab === "modes" && (
+          <article className="arena-dash-panel">
+            <div className="arena-dash-panel-head">
+              <div>
+                <h3 className="arena-dash-panel-title">
+                  <MapPin aria-hidden="true" className="w-4 h-4 text-sky-400" />
+                  <span>モード・マップ別パフォーマンス</span>
+                </h3>
+                <p className="arena-dash-panel-sub">得意ルール・得意マップと改善対象をテーブルで比較</p>
+              </div>
+              <div className="arena-tier-seg-group" role="tablist" aria-label="条件種別切替">
+                {([
+                  ["modes", `モード別 (${data.modes.length})`],
+                  ["maps", `マップ別 (${data.maps.length})`],
+                  ["map_characters", `キャラ×マップ (${data.map_characters.length})`],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={modeSubTab === key}
+                    onClick={() => setModeSubTab(key)}
+                    className={`arena-tier-seg-btn${modeSubTab === key ? " is-active" : ""}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {modeSubTab === "modes" && (
+              <ProStatsTable rows={data.modes} dimension="mode" onSelect={row => focusRow(row, "mode")} />
+            )}
+            {modeSubTab === "maps" && (
+              <ProStatsTable rows={data.maps} dimension="map" onSelect={row => focusRow(row, "map")} />
+            )}
+            {modeSubTab === "map_characters" && (
+              <ProStatsTable rows={data.map_characters} dimension="map_character" onSelect={row => focusRow(row, "map_character")} />
+            )}
+          </article>
+        )}
+
+        {activeTab === "pairs" && (
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              勝敗が決まった3対3の{data.pair_matches}試合から集計（5対戦以上のキャラを表示）。味方・敵の編成全体やプレイヤーの影響を含む傾向です。
+            </p>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <PairProTable rows={data.allies} side="allies" />
+              <PairProTable rows={data.opponents} side="opponents" />
+            </div>
+          </div>
+        )}
+      </>
+    )}
   </section>
 }

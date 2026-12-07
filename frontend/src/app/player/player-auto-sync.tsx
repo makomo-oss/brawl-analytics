@@ -40,7 +40,7 @@ function writeToken(tag: string, token: string) {
   }
 }
 
-export default function PlayerAutoSync({ playerTag, onCollected }: { playerTag: string; onCollected: () => void }) {
+export default function PlayerAutoSync({ playerTag, onCollected, compact = false }: { playerTag: string; onCollected: () => void; compact?: boolean }) {
   const tag = normalizeBrawlTag(playerTag)
   const [state, setState] = useState<SyncState | null>(() => getFreshCachedSync(tag))
   const [saving, setSaving] = useState(false)
@@ -112,6 +112,53 @@ export default function PlayerAutoSync({ playerTag, onCollected }: { playerTag: 
       lastCollection.current = result.last_sync_at
     } catch (err) { setError(err instanceof Error ? err.message : "設定を保存できませんでした。") }
     finally { requestVersion.current += 1; setSaving(false) }
+  }
+
+  if (compact) {
+    const statusLabel = saving ? "保存中" : state ? state.enabled ? "ON" : "OFF" : error ? "未確認" : "読込中"
+    const detailTitle = state?.enabled
+      ? `${state.interval_minutes}分間隔で自動蓄積${state.last_sync_at ? ` · 最終取得 ${timestamp(state.last_sync_at)} (+${state.last_new_matches}戦)` : ""}${state.next_sync_at ? ` · 次回 ${timestamp(state.next_sync_at)}` : ""}`
+      : "ONの間はサイトを閉じても自動で戦績を取得します"
+
+    return <div className="arena-sync-compact-wrap">
+      <div className={`arena-sync-pill${state?.enabled ? " is-on" : ""}`} title={detailTitle}>
+        <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 shrink-0 ${saving ? "animate-spin" : ""}`} />
+        <span className="arena-sync-pill-text">
+          自動同期: <strong className="tabular-nums">{statusLabel}</strong>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-label={`#${tag} の自動同期`}
+          aria-checked={Boolean(state?.enabled)}
+          disabled={saving || !state}
+          onClick={toggle}
+          className={`arena-sync-switch${state?.enabled ? " is-on" : ""}`}
+        >
+          <span className="arena-sync-switch-thumb" />
+        </button>
+      </div>
+      {state?.enabled && state.last_sync_at && (
+        <span className="arena-sync-meta tabular-nums">
+          <Clock3 aria-hidden="true" className="w-3 h-3" />
+          最終取得 {timestamp(state.last_sync_at)}（+{state.last_new_matches}戦）
+        </span>
+      )}
+      {state?.enabled && state.last_error && (
+        <span role="status" className="text-[11px] font-semibold text-amber-400">再試行中</span>
+      )}
+      {state?.enabled && state.gap_detected_at && (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400" title="取得の間に履歴が入れ替わり、未取得の試合がある可能性があります。">
+          <Info aria-hidden="true" className="w-3 h-3 shrink-0" />未取得の可能性あり
+        </span>
+      )}
+      {error && (
+        <span role="alert" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-400">
+          <span>{error}</span>
+          <button type="button" onClick={() => setRetry(value => value + 1)} className="underline hover:text-rose-300">再確認</button>
+        </span>
+      )}
+    </div>
   }
 
   return <div className={`space-y-3 rounded-2xl border bg-gradient-to-r from-card via-card to-purple-950/20 p-4 shadow-lg sm:p-5 ${state?.enabled ? "border-purple-500/40" : "border-primary/20"}`}>

@@ -9,17 +9,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Search, Trophy, Swords, Building2, Users, User, Zap } from "lucide-react"
+import { Search, Trophy, Swords, Building2, Users, User, Zap, Sparkles, MapPin, ChevronDown } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { getBrawlerInfo, getRankImage } from "@/lib/brawlers"
 import { translateMode, translateMap, getModeIconUrl } from "@/lib/translations"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { API_URL } from "@/lib/config"
-import PlayerAnalysis from "./player-analysis"
+import PlayerAnalysis, { type DashboardTab } from "./player-analysis"
 import PlayerAutoSync from "./player-auto-sync"
 import { brawlerPath } from "@/lib/brawler-paths"
 import { playerBrawlerSorts, sortPlayerBrawlers, type PlayerBrawlerSort } from "@/lib/player-brawler-sort"
@@ -132,6 +131,12 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   const [resultFilter, setResultFilter] = useState<"all" | "victory" | "defeat">("all")
   const [modeFilter, setModeFilter] = useState<string>("all")
   const [brawlerSort, setBrawlerSort] = useState<PlayerBrawlerSort>("trophies")
+  const [activeTab, setActiveTab] = useState<DashboardTab>("summary")
+  const [analysisDays, setAnalysisDays] = useState("30")
+  const [analysisType, setAnalysisType] = useState("all")
+  const [analysisMeta, setAnalysisMeta] = useState<{ brawlerCount: number; matchCount: number }>({ brawlerCount: 0, matchCount: 0 })
+  const [expandedBattles, setExpandedBattles] = useState<Record<string, boolean>>({})
+  const [showAllBattles, setShowAllBattles] = useState(false)
 
   // プレイヤー名検索サジェスト用ステート
   const [suggestions, setSuggestions] = useState<any[]>([])
@@ -304,6 +309,8 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
     setClubData(null)
     setLoadingClub(false)
     setModeFilter("all")
+    setExpandedBattles({})
+    setShowAllBattles(false)
 
     try {
       let finalTag = rawInput
@@ -864,24 +871,24 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
 
       {data && !errorMsg && (
-        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 mt-4">
+        <div className="space-y-4 sm:space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 mt-3">
           {data.source === "saved" && (
-            <p role="status" className="rounded-xl border border-primary/25 bg-primary/10 p-4 text-sm">
+            <p role="status" className="rounded-xl border border-primary/25 bg-primary/10 p-3.5 text-sm">
               最新の戦績を取得できなかったため、保存済みのプロフィールと戦績を表示しています。
             </p>
           )}
           {data.profile && (
-            /* Loaded Player Hero */
+            /* Compact NEO-STARR Player Hero with Integrated Auto-Sync */
             <div className="arena-player-hero">
               <section className="arena-trophy-banner" aria-label="プレイヤープロフィール">
                 <div className="arena-player-identity">
-                  <Avatar className="w-16 h-16 sm:w-20 sm:h-20 border-2 border-[#ffce00]/45 shadow-xl shrink-0">
+                  <Avatar className="w-14 h-14 sm:w-16 sm:h-16 border-2 border-[#ffce00]/45 shadow-xl shrink-0">
                     <AvatarImage src={`https://cdn.brawlify.com/profile-icons/regular/${data.profile?.icon_id || 28000000}.png`} />
-                    <AvatarFallback className="bg-primary/10 text-2xl font-bold"><User className="w-9 h-9 text-primary/70" /></AvatarFallback>
+                    <AvatarFallback className="bg-primary/10 text-xl font-bold"><User className="w-8 h-8 text-primary/70" /></AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">{data.profile?.name}</h2>
+                      <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate">{data.profile?.name}</h2>
                       <span className="font-mono text-xs px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[#cbd5e1] tabular-nums">
                         {data.player_tag}
                       </span>
@@ -893,7 +900,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                           return (
                             <button
                               type="button"
-                              className="text-xs min-h-10 px-3 py-1.5 rounded-full font-semibold transition-all inline-flex items-center gap-1.5 bg-purple-500/15 text-purple-200 border border-purple-400/30 hover:bg-purple-500/25 hover:border-purple-300/60"
+                              className="text-xs min-h-8 px-3 py-1 rounded-full font-semibold transition-all inline-flex items-center gap-1.5 bg-purple-500/15 text-purple-200 border border-purple-400/30 hover:bg-purple-500/25 hover:border-purple-300/60"
                               onClick={() => {
                                 const clubTag = (data.profile?.club_tag || "").trim();
                                 const clubName = (data.profile?.club_name || "").trim();
@@ -906,7 +913,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                               title="クリックしてクラブ詳細を表示"
                             >
                               <Building2 className="w-3.5 h-3.5" />
-                              <span>所属クラブ: {data.profile?.club_name} →</span>
+                              <span>{data.profile?.club_name} →</span>
                             </button>
                           );
                         }
@@ -917,6 +924,12 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                           </span>
                         );
                       })()}
+                      <PlayerAutoSync
+                        compact
+                        key={`auto-sync-${data.player_tag}`}
+                        playerTag={data.player_tag}
+                        onCollected={() => setAnalysisRevision(value => value + 1)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -926,25 +939,25 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                     <span className="text-[11px] font-semibold text-[#b6c5e2] flex items-center gap-1">
                       <Trophy className="w-3.5 h-3.5 text-[#ffce00]" /> 現在トロフィー
                     </span>
-                    <strong className="mt-1 block text-xl sm:text-2xl font-black text-[#ffce00] tabular-nums">
+                    <strong className="mt-0.5 block text-lg sm:text-xl font-black text-[#ffce00] tabular-nums">
                       {data.profile?.trophies?.toLocaleString() ?? "—"}
                     </strong>
                   </div>
                   <div className="arena-kpi-box">
                     <span className="text-[11px] font-semibold text-[#b6c5e2] block">最高トロフィー</span>
-                    <strong className="mt-1 block text-xl sm:text-2xl font-black text-white tabular-nums">
+                    <strong className="mt-0.5 block text-lg sm:text-xl font-black text-white tabular-nums">
                       {data.profile?.highest_trophies?.toLocaleString() ?? "—"}
                     </strong>
                   </div>
                   <div className="arena-kpi-box">
                     <span className="text-[11px] font-semibold text-[#b6c5e2] block">3v3 勝利数</span>
-                    <strong className="mt-1 block text-xl sm:text-2xl font-black text-[#7dd3fc] tabular-nums">
+                    <strong className="mt-0.5 block text-lg sm:text-xl font-black text-[#7dd3fc] tabular-nums">
                       {data.profile?.["3v3_victories"]?.toLocaleString() ?? "—"}
                     </strong>
                   </div>
                   <div className="arena-kpi-box">
                     <span className="text-[11px] font-semibold text-[#b6c5e2] block">レベル</span>
-                    <strong className="mt-1 block text-xl sm:text-2xl font-black text-[#34d399] tabular-nums">
+                    <strong className="mt-0.5 block text-lg sm:text-xl font-black text-[#34d399] tabular-nums">
                       {data.profile?.level != null ? `Lv.${data.profile.level}` : "—"}
                     </strong>
                   </div>
@@ -978,15 +991,15 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                           )}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-[11px] font-mono uppercase tracking-widest text-[#b6c5e2]">RANKED EMBLEM</div>
+                          <div className="text-[10px] font-mono uppercase tracking-widest text-[#b6c5e2]">RANKED EMBLEM</div>
                           <div className="text-base font-extrabold text-white mt-0.5">
                             {rankInfo ? `${rankInfo.name}${rankInfo.tier ? ` ${rankInfo.tier}` : ""}` : "ガチバトル"}
                           </div>
-                          <div className="text-3xl font-black text-[#ffce00] tabular-nums leading-tight mt-1">
+                          <div className="text-2xl sm:text-3xl font-black text-[#ffce00] tabular-nums leading-tight mt-0.5">
                             {data.profile.ranked_elo.toLocaleString()}
                             <span className="text-xs font-mono text-[#b6c5e2] ml-1.5">ELO</span>
                           </div>
-                          <div className="text-xs text-[#94a3b8] tabular-nums mt-1">
+                          <div className="text-xs text-[#94a3b8] tabular-nums mt-0.5">
                             最高: {data.profile.highest_ranked_elo != null ? data.profile.highest_ranked_elo.toLocaleString() : 0}
                           </div>
                         </div>
@@ -1000,12 +1013,12 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                     <Trophy className="w-8 h-8 text-[#ffce00]" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[11px] font-mono uppercase tracking-widest text-[#b6c5e2]">TROPHY SUMMARY</div>
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-[#b6c5e2]">TROPHY SUMMARY</div>
                     <div className="text-base font-extrabold text-white mt-0.5">キャリア最高記録</div>
-                    <div className="text-3xl font-black text-[#ffce00] tabular-nums leading-tight mt-1">
+                    <div className="text-2xl sm:text-3xl font-black text-[#ffce00] tabular-nums leading-tight mt-0.5">
                       {data.profile?.highest_trophies?.toLocaleString() ?? "—"}
                     </div>
-                    <div className="text-xs text-[#94a3b8] tabular-nums mt-1">
+                    <div className="text-xs text-[#94a3b8] tabular-nums mt-0.5">
                       3v3勝利: {data.profile?.["3v3_victories"]?.toLocaleString() ?? "—"}
                     </div>
                   </div>
@@ -1013,353 +1026,481 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               )}
             </div>
           )}
-          <PlayerAutoSync key={`auto-sync-${data.player_tag}`} playerTag={data.player_tag} onCollected={() => setAnalysisRevision(value => value + 1)} />
-          <PlayerAnalysis key={data.player_tag} playerTag={data.player_tag} revision={analysisRevision} />
 
-        <Tabs defaultValue="battles" className="w-full mt-12 animate-in fade-in slide-in-from-bottom-8 duration-700">
-          <TabsList className="grid w-full grid-cols-2 mb-6 bg-secondary/50 h-auto min-h-11 p-1">
-            <TabsTrigger value="battles" className="rounded-md font-semibold min-h-10 text-sm sm:text-base">バトル履歴</TabsTrigger>
-            <TabsTrigger value="characters" className="rounded-md font-semibold min-h-10 text-sm sm:text-base">キャラクター</TabsTrigger>
-          </TabsList>
+          {/* Unified Single-Layer Cockpit Workspace Tab Bar */}
+          <nav className="arena-dash-nav" aria-label="ダッシュボード表示切替">
+            <div className="arena-dash-tablist arena-hscroll-fade" role="tablist" aria-label="戦績セクション">
+              {([
+                { id: "summary", label: "サマリー", Icon: Sparkles, count: null },
+                { id: "battles", label: "バトル履歴", Icon: Swords, count: data.recent_battles?.length ?? 0 },
+                { id: "brawlers", label: "キャラ別", Icon: Trophy, count: analysisMeta.brawlerCount || null },
+                { id: "modes", label: "モード・マップ", Icon: MapPin, count: null },
+                { id: "pairs", label: "味方・敵の相性", Icon: Users, count: null },
+                { id: "roster", label: "所持キャラ", Icon: Zap, count: data.brawlers?.length ?? 0 },
+              ] as const).map(({ id, label, Icon, count }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === id}
+                  onClick={() => setActiveTab(id)}
+                  className={`arena-dash-tab${activeTab === id ? " is-active" : ""}`}
+                >
+                  <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  <span>{label}</span>
+                  {count !== null && count > 0 && (
+                    <span className="arena-dash-tab-count tabular-nums">{count}</span>
+                  )}
+                </button>
+              ))}
+            </div>
 
-          <TabsContent value="battles" className="space-y-6">
-            <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2 text-primary/80">
-              ⚔️ 直近のバトル履歴
-            </h2>
-            {data.recent_battles && data.recent_battles.length > 0 ? (
-            <Tabs defaultValue="all" value={battleTab} onValueChange={setBattleTab} className="w-full">
-              <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 md:gap-4 mb-4">
-                <TabsList className="w-full sm:w-fit flex overflow-x-auto no-scrollbar arena-hscroll-fade h-auto p-1 justify-start bg-background/40">
-                  <TabsTrigger value="all" className="flex-none min-h-10 px-3 text-xs sm:text-sm">すべて</TabsTrigger>
-                  <TabsTrigger value="normal" className="flex-none min-h-10 px-3 text-xs sm:text-sm">通常マッチ</TabsTrigger>
-                  <TabsTrigger value="ranked" className="flex-none min-h-10 px-3 text-xs sm:text-sm">ガチバトル</TabsTrigger>
-                  <TabsTrigger value="friendly" className="flex-none min-h-10 px-3 text-xs sm:text-sm">フレンド</TabsTrigger>
-                </TabsList>
-
-                {/* 高度なサブフィルター（勝敗＆モード絞り込み） */}
-                <div className="w-full md:w-auto flex flex-col sm:flex-row sm:items-center gap-2">
-                  <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-secondary/40 p-1 rounded-lg border border-border/40">
-                    <Button 
-                      variant={resultFilter === "all" ? "default" : "ghost"} 
-                      size="sm" 
-                      className="min-h-10 sm:h-9 text-xs px-2.5 font-bold"
-                      onClick={() => setResultFilter("all")}
+            {activeTab !== "battles" && activeTab !== "roster" && (
+              <div className="arena-dash-scope-controls">
+                <div className="arena-tier-seg-group" role="group" aria-label="分析期間">
+                  {([
+                    ["7", "7日"],
+                    ["30", "30日"],
+                    ["60", "60日"],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={analysisDays === value}
+                      onClick={() => setAnalysisDays(value)}
+                      className={`arena-tier-seg-btn${analysisDays === value ? " is-active" : ""}`}
                     >
-                      全結果
-                    </Button>
-                    <Button 
-                      variant={resultFilter === "victory" ? "default" : "ghost"} 
-                      size="sm" 
-                      className="min-h-10 sm:h-9 text-xs px-2.5 font-bold text-green-500 hover:text-green-400"
-                      onClick={() => setResultFilter("victory")}
-                    >
-                      勝利のみ
-                    </Button>
-                    <Button 
-                      variant={resultFilter === "defeat" ? "default" : "ghost"} 
-                      size="sm" 
-                      className="min-h-10 sm:h-9 text-xs px-2.5 font-bold text-red-500 hover:text-red-400"
-                      onClick={() => setResultFilter("defeat")}
-                    >
-                      敗北のみ
-                    </Button>
-                  </div>
-
-                  {/* モード別ドロップダウン */}
-                  {(() => {
-                    const uniqueModes = Array.from(new Set(data.recent_battles.map((b: any) => b.mode).filter(Boolean)));
-                    if (uniqueModes.length === 0) return null;
-                    return (
-                      <Select value={modeFilter} onValueChange={(val) => setModeFilter(val || "all")}>
-                        <SelectTrigger className="w-full sm:w-[160px] min-h-11 sm:h-9 text-xs bg-secondary/40 border border-border/40">
-                          <SelectValue placeholder="モード絞り込み" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">全モード</SelectItem>
-                          {uniqueModes.map((m: string) => (
-                            <SelectItem key={m} value={m}>{translateMode(m)}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    );
-                  })()}
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </div>
-
-            <Card className="bg-card/40 backdrop-blur-md border-primary/20 shadow-xl overflow-hidden p-2">
-              <TabsContent value={battleTab} className="mt-0 outline-none">
-              <div className="md:max-h-[600px] md:overflow-y-auto md:pr-2">
-                <div className="space-y-3">
-                  {data.recent_battles && (() => {
-                    const filteredBattles = data.recent_battles.filter((b: any) => {
-                      // 1. タイプフィルター
-                      if (battleTab === "ranked" && b.type !== "soloRanked" && b.type !== "teamRanked") return false;
-                      if (battleTab === "friendly" && b.type !== "friendly") return false;
-                      if (battleTab === "normal" && (b.type === "friendly" || b.type === "soloRanked" || b.type === "teamRanked")) return false;
-                      
-                      // 2. 勝敗フィルター
-                      if (resultFilter === "victory" && b.result !== "victory") return false;
-                      if (resultFilter === "defeat" && b.result !== "defeat") return false;
-                      
-                      // 3. モードフィルター
-                      if (modeFilter !== "all" && b.mode !== modeFilter) return false;
-                      
-                      return true;
-                    });
-                    
-                    if (filteredBattles.length === 0) {
-                      return <p className="text-center text-muted-foreground p-8">このカテゴリーのバトル履歴はありません。</p>
-                    }
-                    
-                    return filteredBattles.map((battle: any, i: number) => {
-                      const mainBInfo = getBrawlerInfo(battle.hero);
-                      const isRanked = battle.type === "soloRanked" || battle.type === "teamRanked";
-                      const isFriendly = battle.type === "friendly";
-                      
-                      let scoreDisplay = null;
-                      if (isRanked) {
-                        scoreDisplay = <p className="font-bold text-sm text-purple-400 drop-shadow-sm px-2 py-1 bg-purple-500/10 rounded-md border border-purple-500/20">ランク戦</p>;
-                      } else if (isFriendly) {
-                        scoreDisplay = <p className="font-bold text-sm text-gray-400 drop-shadow-sm">フレンド</p>;
-                      } else if (battle.trophy_change != null || data.source !== "saved") {
-                        scoreDisplay = (
-                          <p className={`font-bold text-base sm:text-xl whitespace-nowrap drop-shadow-sm ${battle.trophy_change > 0 ? 'text-green-500' : battle.trophy_change < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
-                            {battle.trophy_change > 0 ? '+' : ''}{battle.trophy_change} 🏆
-                          </p>
-                        );
-                      }
-
-                      return (
-                        <Card key={i} className={`arena-match-card ${battle.result === 'victory' ? 'is-win' : battle.result === 'defeat' ? 'is-loss' : 'is-draw'} p-0 gap-0 overflow-hidden transition-colors`}>
-                      {/* Header section */}
-                       <div className="p-3 border-b border-white/10 flex justify-between items-center gap-2 bg-white/[0.03]">
-                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                           <div className="min-w-0">
-                             <div className="flex items-center gap-2 mb-1">
-                               <Badge variant={battle.result === 'victory' ? 'default' : battle.result === 'defeat' ? 'destructive' : 'outline'} className="uppercase text-[10px] px-2 font-bold tracking-wider">
-                                 {battle.result === 'victory' ? '勝利' : battle.result === 'defeat' ? '敗北' : '引き分け'}
-                               </Badge>
-                               <span className="text-[11px] text-muted-foreground font-medium tracking-wide tabular-nums">{formatBattleTime(battle.time)}</span>
-                             </div>
-                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                               {/* eslint-disable-next-line @next/next/no-img-element */}
-                               <img src={getModeIconUrl(battle.mode)} alt={battle.mode} className="w-4 h-4 object-contain drop-shadow-md" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                               <span className="font-semibold text-foreground/90">{translateMode(battle.mode)}</span>
-                               <span className="opacity-40">|</span>
-                               <span className="truncate">{translateMap(battle.map)}</span>
-                             </div>
-                           </div>
-                        </div>
-                        <div className="text-right flex items-center gap-2 sm:gap-4 shrink-0">
-                          <Avatar className="w-9 h-9 sm:w-12 sm:h-12 border border-white/20 shadow-sm">
-                            <AvatarImage src={mainBInfo.imageUrl} />
-                            <AvatarFallback className="bg-primary/10"><User className="w-5 h-5 text-primary/70" /></AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-[3.75rem] w-auto sm:w-20 text-right flex justify-end tabular-nums">
-                            {scoreDisplay}
-                          </div>
-                        </div>
-                      </div>
-                      
-                      {/* Teams section */}
-                      <div className={data.source === "saved" ? "hidden" : "p-3 grid grid-cols-1 sm:grid-cols-2 gap-4 bg-black/15"}>
-                        {/* My Team */}
-                        <div className="space-y-3 relative">
-                          <p className="text-xs font-bold text-[#7dd3fc] tracking-widest border-b border-white/10 pb-1.5 flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-[#38bdf8]" />
-                            味方チーム
-                          </p>
-                          <div className="flex flex-col gap-2">
-                            {battle.my_team && battle.my_team.map((p: any, idx: number) => {
-                              const bInfo = getBrawlerInfo(p.brawler);
-                              const participantTag = typeof p.tag === "string" ? p.tag.trim() : "";
-                              const isMe = Boolean(participantTag) && participantTag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0") === data.player_tag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0");
-                              return (
-                                <div 
-                                  key={idx} 
-                                  onClick={participantTag ? () => handleSync(participantTag) : undefined}
-                                  className={`flex items-center gap-2.5 sm:gap-3 p-1.5 rounded-xl transition-colors group ${participantTag ? "cursor-pointer" : "cursor-default"} ${isMe ? 'bg-[#ffce00]/10 border border-[#ffce00]/30' : participantTag ? 'hover:bg-white/5 border border-transparent' : 'border border-transparent'}`}
-                                >
-                                  <Avatar className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 shadow-sm transition-transform group-hover:scale-105 ${isMe ? 'border border-[#ffce00] ring-2 ring-[#ffce00]/25' : 'border border-white/15'}`}>
-                                    <AvatarImage src={bInfo.imageUrl} />
-                                    <AvatarFallback className="bg-primary/10"><User className="w-5 h-5 text-primary/70" /></AvatarFallback>
-                                  </Avatar>
-                                  <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-                                    <span className={`text-sm truncate font-bold tracking-wide ${isMe ? 'text-[#ffce00]' : 'text-foreground/95'}`} title={p.name}>
-                                      {p.name}
-                                    </span>
-                                    <span className="text-[11px] text-muted-foreground group-hover:text-foreground/80 transition-colors font-medium">{bInfo.nameJa}</span>
-                                  </div>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </div>
-                        {/* Opponent Teams */}
-                        <div className="space-y-3 border-t sm:border-t-0 sm:border-l border-white/10 pt-3 sm:pt-0 sm:pl-4 relative">
-                          <p className="text-xs font-bold text-[#fda4af] tracking-widest border-b border-white/10 pb-1.5 flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-[#fb7185]" />
-                            相手チーム
-                          </p>
-                          <div className="flex flex-col gap-2">
-                            {battle.opponent_teams && battle.opponent_teams.map((team: any, t_idx: number) => (
-                              <div key={t_idx} className="space-y-2">
-                                {Array.isArray(team) && team.map((p: any, idx: number) => {
-                                  const bInfo = getBrawlerInfo(p.brawler);
-                                  const participantTag = typeof p.tag === "string" ? p.tag.trim() : "";
-                                  return (
-                                    <div 
-                                      key={`${t_idx}-${idx}`} 
-                                      onClick={participantTag ? () => handleSync(participantTag) : undefined}
-                                      className={`flex items-center gap-2.5 sm:gap-3 p-1.5 rounded-xl transition-colors group border border-transparent ${participantTag ? "hover:bg-white/5 cursor-pointer" : "cursor-default"}`}
-                                    >
-                                      <Avatar className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 border border-rose-400/30 shadow-sm transition-transform group-hover:scale-105">
-                                        <AvatarImage src={bInfo.imageUrl} />
-                                        <AvatarFallback className="bg-destructive/10"><User className="w-4 h-4 text-destructive/70" /></AvatarFallback>
-                                      </Avatar>
-                                      <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-                                        <span className="text-sm truncate font-bold tracking-wide text-foreground/95" title={p.name}>{p.name}</span>
-                                        <span className="text-[11px] text-muted-foreground group-hover:text-foreground/80 transition-colors font-medium">{bInfo.nameJa}</span>
-                                      </div>
-                                    </div>
-                                  )
-                                })}
-                                {t_idx < battle.opponent_teams.length - 1 && <Separator className="my-2 opacity-40 bg-destructive/30" />}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                        </Card>
-                      )
-                    })
-                  })()}
-                </div>
-              </div>
-              </TabsContent>
-            </Card>
-            </Tabs>
-            ) : (
-              <div className="py-12 text-center text-muted-foreground bg-secondary/20 rounded-xl border border-dashed">
-                {data.source === "profile-only" ? "ブロスタのAPIから、このプレイヤーのバトル履歴を取得できませんでした。" : "バトル履歴がありません。"}
+                <Select
+                  items={[
+                    { value: "all", label: "通常＋ガチバトル" },
+                    { value: "normal", label: "通常マッチ" },
+                    { value: "gachi", label: "ガチバトル" },
+                  ]}
+                  value={analysisType}
+                  onValueChange={(val) => { if (val !== null) setAnalysisType(val) }}
+                >
+                  <SelectTrigger aria-label="試合種別" className="w-[156px] border-white/15 bg-[rgba(9,14,29,0.85)] text-xs font-bold text-foreground data-[size=default]:h-10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">通常＋ガチバトル</SelectItem>
+                    <SelectItem value="normal">通常マッチ</SelectItem>
+                    <SelectItem value="gachi">ガチバトル</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             )}
-          </TabsContent>
-          <TabsContent value="characters" className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-              <span id="player-brawler-sort-label" className="text-sm font-semibold text-muted-foreground">並び替え</span>
-              <Select value={brawlerSort} onValueChange={(value) => { if (value && Object.hasOwn(playerBrawlerSorts, value)) setBrawlerSort(value as PlayerBrawlerSort) }}>
-                <SelectTrigger aria-labelledby="player-brawler-sort-label" className="w-full sm:w-[220px] min-h-11 sm:h-10 bg-secondary/40 border border-border/40">
-                  <SelectValue>{playerBrawlerSorts[brawlerSort]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(playerBrawlerSorts).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {sortPlayerBrawlers(Array.isArray(data.brawlers) ? data.brawlers : [], brawlerSort).map((brawler) => {
-                const maxPower = 11;
-                const power = brawler.power || 1;
-                const powerRatio = (power / maxPower) * 100;
-                const gadgets = Array.isArray(brawler.gadgets) ? brawler.gadgets : [];
-                const starPowers = Array.isArray(brawler.starPowers) ? brawler.starPowers : [];
-                const gears = Array.isArray(brawler.gears) ? brawler.gears : [];
-                const hyperCharges = Array.isArray(brawler.hyperCharges) ? brawler.hyperCharges : [];
-                
-                return (
-                  // Detail pages run in Pages Functions, outside Next's static RSC router.
-                  // eslint-disable-next-line @next/next/no-html-link-for-pages
-                  <a key={brawler.id} href={brawlerPath(brawler.name)} aria-label={`${getBrawlerInfo(brawler.name).nameJa}の詳細を見る`} className="block min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
-                  <Card className="h-full overflow-hidden border-white/10 bg-[rgba(14,22,44,0.9)] hover:border-[#ffce00]/60 transition-colors">
-                    <div className="p-3 pb-2 flex gap-3 items-center border-b border-white/10">
-                      <div className="relative">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img 
-                          src={`https://cdn.brawlify.com/brawlers/borders/${brawler.id}.png`} 
-                          alt={brawler.name} 
-                          className="w-12 h-12 rounded-lg border border-white/20 shadow-sm bg-[#090e1d]/70 object-cover"
-                          onError={(e) => { e.currentTarget.src = 'https://cdn.brawlify.com/brawler/shelly.png'; }}
-                        />
-                        <div className="absolute -bottom-1 -right-1 bg-[#ffce00] text-[#0f1526] text-[9px] font-black w-5 h-5 rounded-sm flex items-center justify-center border border-[#090e1d] shadow-sm tabular-nums">
-                          {power}
-                        </div>
-                      </div>
-                      <div className="flex-1 overflow-hidden">
-                        <h4 className="font-extrabold text-lg truncate tracking-tight text-white">{getBrawlerInfo(brawler.name).nameJa}</h4>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
-                          <Trophy className="w-3.5 h-3.5 text-[#ffce00]" />
-                          <span className="text-[#ffce00]">{brawler.trophies || 0}</span>
-                          <span className="opacity-50">/</span>
-                          <span>{brawler.highestTrophies || brawler.trophies || 0}</span>
-                        </div>
-                      </div>
+          </nav>
+
+          {/* Analytics Tabs (Summary / Brawlers / Modes / Pairs) */}
+          <PlayerAnalysis
+            key={data.player_tag}
+            playerTag={data.player_tag}
+            revision={analysisRevision}
+            activeTab={activeTab}
+            days={analysisDays}
+            matchType={analysisType}
+            recentBattles={data.recent_battles || []}
+            onNavigateTab={setActiveTab}
+            onSummaryMeta={setAnalysisMeta}
+          />
+
+          {/* Battle Log Tab (Expandable Compact Rows, NO Nested Scrollbar, Localized Mode Select) */}
+          {activeTab === "battles" && (
+            <section aria-label="直近のバトル履歴" className="space-y-4">
+              {data.recent_battles && data.recent_battles.length > 0 ? (() => {
+                const uniqueModes = Array.from(new Set(data.recent_battles.map((b: any) => b.mode).filter(Boolean))) as string[];
+                const modeFilterItems = [
+                  { value: "all", label: "全モード" },
+                  ...uniqueModes.map((m) => ({ value: m, label: translateMode(m) })),
+                ];
+                const filteredBattles = data.recent_battles.filter((b: any) => {
+                  if (battleTab === "ranked" && b.type !== "soloRanked" && b.type !== "teamRanked") return false;
+                  if (battleTab === "friendly" && b.type !== "friendly") return false;
+                  if (battleTab === "normal" && (b.type === "friendly" || b.type === "soloRanked" || b.type === "teamRanked")) return false;
+                  if (resultFilter === "victory" && b.result !== "victory") return false;
+                  if (resultFilter === "defeat" && b.result !== "defeat") return false;
+                  if (modeFilter !== "all" && b.mode !== modeFilter) return false;
+                  return true;
+                });
+                const visibleBattles = showAllBattles ? filteredBattles : filteredBattles.slice(0, 15);
+
+                return <>
+                  <div className="arena-dash-battle-bar">
+                    <div className="arena-tier-seg-group arena-hscroll-fade" role="group" aria-label="マッチ種別">
+                      {([
+                        ["all", "すべて"],
+                        ["normal", "通常マッチ"],
+                        ["ranked", "ガチバトル"],
+                        ["friendly", "フレンド"],
+                      ] as const).map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          aria-pressed={battleTab === val}
+                          onClick={() => setBattleTab(val)}
+                          className={`arena-tier-seg-btn${battleTab === val ? " is-active" : ""}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                    
-                    <div className="px-3 py-2.5 bg-white/[0.02] flex flex-col gap-2">
-                      <div className="flex items-center justify-between text-xs font-medium tabular-nums">
-                        <span className="text-muted-foreground">パワーレベル</span>
-                        <span className={power === 11 ? "text-[#34d399] font-bold" : ""}>{power} / {maxPower}</span>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="arena-tier-seg-group" role="group" aria-label="勝敗絞り込み">
+                        {([
+                          ["all", "全結果"],
+                          ["victory", "勝利のみ"],
+                          ["defeat", "敗北のみ"],
+                        ] as const).map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            aria-pressed={resultFilter === val}
+                            onClick={() => setResultFilter(val)}
+                            className={`arena-tier-seg-btn${resultFilter === val ? " is-active" : ""}`}
+                          >
+                            {label}
+                          </button>
+                        ))}
                       </div>
-                      <Progress value={powerRatio} className="h-1.5" />
-                      
-                      <div className="grid grid-cols-4 gap-1.5 sm:gap-2 mt-2 pt-2 border-t border-border/50">
-                        {/* Gadgets */}
-                        <div className="flex flex-col gap-1 items-center min-w-0">
-                          <span className="text-[9px] font-bold text-green-500 whitespace-nowrap">ガジェット</span>
-                          <div className="flex gap-1 justify-center flex-wrap">
-                            {gadgets.length > 0 ? gadgets.map((g) => (
-                              <img key={g.id} src={`https://cdn.brawlify.com/gadgets/regular/${g.id}.png`} alt={g.name} className="w-6 h-6 rounded-full border border-green-500/50 shadow-sm" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                            )) : <span className="text-muted-foreground text-[10px]">-</span>}
-                          </div>
-                        </div>
-                        {/* Star Powers */}
-                        <div className="flex flex-col gap-1 items-center min-w-0">
-                          <span className="text-[9px] font-bold text-yellow-500 whitespace-nowrap">スターパワー</span>
-                          <div className="flex gap-1 justify-center flex-wrap">
-                            {starPowers.length > 0 ? starPowers.map((s) => (
-                              <img key={s.id} src={`https://cdn.brawlify.com/star-powers/regular/${s.id}.png`} alt={s.name} className="w-6 h-6 rounded-full border border-yellow-500/50 shadow-sm" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                            )) : <span className="text-muted-foreground text-[10px]">-</span>}
-                          </div>
-                        </div>
-                        {/* Gears */}
-                        <div className="flex flex-col gap-1 items-center min-w-0">
-                          <span className="text-[9px] font-bold text-blue-500 whitespace-nowrap">ギア</span>
-                          <div className="flex gap-1 justify-center flex-wrap">
-                            {gears.length > 0 ? gears.map((g) => (
-                              <img key={g.id} src={`https://cdn.brawlify.com/gears/regular/${g.id}.png`} alt={g.name} className="w-6 h-6 rounded-full border border-blue-500/50 shadow-sm" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                            )) : <span className="text-muted-foreground text-[10px]">-</span>}
-                          </div>
-                        </div>
-                        {/* Hypercharge */}
-                        <div className="flex flex-col gap-1 items-center min-w-0">
-                          <span className="text-[9px] font-bold text-purple-500 whitespace-nowrap">ハイパー</span>
-                          <div className="flex gap-1 justify-center flex-wrap">
-                            {hyperCharges.length > 0 ? hyperCharges.map((h) => (
-                              <Avatar key={h.id} size="sm" title={h.name} className="rounded-full border border-purple-500/50 shadow-sm">
-                                {/* Brawlify does not serve hypercharge assets; BSInfo uses the API item IDs. */}
-                                <AvatarImage src={`https://cdn.bsinfox.com/hypercharges/${h.id}.png`} alt={h.name} className="rounded-full object-contain" />
-                                <AvatarFallback role="img" aria-label={h.name} className="rounded-full bg-purple-600 text-white">
-                                  <Zap className="w-4 h-4" aria-hidden="true" />
-                                </AvatarFallback>
-                              </Avatar>
-                            )) : <span className="text-muted-foreground text-[10px]">-</span>}
-                          </div>
-                        </div>
-                      </div>
+
+                      {uniqueModes.length > 0 && (
+                        <Select items={modeFilterItems} value={modeFilter} onValueChange={(val) => setModeFilter(val || "all")}>
+                          <SelectTrigger aria-label="モード絞り込み" className="w-full sm:w-[164px] border-white/15 bg-[rgba(9,14,29,0.85)] text-xs font-bold text-foreground data-[size=default]:h-10">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {modeFilterItems.map((item) => (
+                              <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
                     </div>
-                  </Card>
-                  </a>
-                )
-              })}
-              {(!data.brawlers || data.brawlers.length === 0) && (
-                <div className="col-span-full py-12 text-center text-muted-foreground bg-secondary/20 rounded-xl border border-dashed">
-                  キャラクターデータがありません。
+                  </div>
+
+                  {data.source !== "saved" && filteredBattles.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      {filteredBattles.length}件表示 · 試合行を押すと味方・相手の6人編成を展開できます
+                    </p>
+                  )}
+
+                  {filteredBattles.length === 0 ? (
+                    <div className="arena-dash-panel py-10 text-center text-sm text-muted-foreground">
+                      このカテゴリーのバトル履歴はありません。
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {visibleBattles.map((battle: any, i: number) => {
+                        const rowKey = `${battle.time || "t"}-${battle.hero || "h"}-${i}`;
+                        const isOpen = data.source !== "saved" && (expandedBattles[rowKey] ?? (i === 0));
+                        const mainBInfo = getBrawlerInfo(battle.hero);
+                        const isRanked = battle.type === "soloRanked" || battle.type === "teamRanked";
+                        const isFriendly = battle.type === "friendly";
+                        const resultTone = battle.result === "victory" ? "is-win" : battle.result === "defeat" ? "is-loss" : "is-draw";
+                        const resultLabel = battle.result === "victory" ? "勝利" : battle.result === "defeat" ? "敗北" : "引き分け";
+
+                        let scoreDisplay = null;
+                        if (isRanked) {
+                          scoreDisplay = <span className="font-extrabold text-xs sm:text-sm text-purple-300 px-2 py-0.5 bg-purple-500/15 rounded-md border border-purple-400/25 whitespace-nowrap">ランク戦</span>;
+                        } else if (isFriendly) {
+                          scoreDisplay = <span className="font-bold text-xs sm:text-sm text-slate-400 whitespace-nowrap">フレンド</span>;
+                        } else if (battle.trophy_change != null || data.source !== "saved") {
+                          scoreDisplay = (
+                            <span className={`font-black text-sm sm:text-base whitespace-nowrap ${battle.trophy_change > 0 ? "text-emerald-400" : battle.trophy_change < 0 ? "text-rose-400" : "text-muted-foreground"}`}>
+                              {battle.trophy_change > 0 ? "+" : ""}{battle.trophy_change} 🏆
+                            </span>
+                          );
+                        }
+
+                        const enemyFlat = Array.isArray(battle.opponent_teams)
+                          ? battle.opponent_teams.flat().slice(0, 3)
+                          : [];
+
+                        return (
+                          <article key={rowKey} className={`arena-battle-row ${resultTone}${isOpen ? " is-open" : ""}`}>
+                            <button
+                              type="button"
+                              aria-expanded={data.source !== "saved" ? isOpen : undefined}
+                              disabled={data.source === "saved"}
+                              onClick={() => setExpandedBattles(prev => ({ ...prev, [rowKey]: !isOpen }))}
+                              className="arena-battle-summary"
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <Avatar className="w-10 h-10 shrink-0 rounded-xl border border-white/20 shadow-sm">
+                                  <AvatarImage src={mainBInfo.imageUrl} />
+                                  <AvatarFallback className="bg-primary/10"><User className="w-5 h-5 text-primary/70" /></AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span className={`arena-dash-pill ${resultTone}`}>{resultLabel}</span>
+                                    <span className="font-extrabold text-sm text-white truncate">{mainBInfo.nameJa}</span>
+                                    <span className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">{formatBattleTime(battle.time)}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1 min-w-0">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={getModeIconUrl(battle.mode)} alt="" className="w-4 h-4 object-contain shrink-0" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                                    <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">{translateMode(battle.mode)}</span>
+                                    <span className="opacity-40 shrink-0">·</span>
+                                    <span className="truncate">{translateMap(battle.map)}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                                {data.source !== "saved" && Array.isArray(battle.my_team) && battle.my_team.length > 0 && (
+                                  <div className="arena-battle-minicomp" aria-hidden="true">
+                                    {battle.my_team.slice(0, 3).map((p: any, idx: number) => (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img key={`m-${idx}`} src={getBrawlerInfo(p.brawler).imageUrl} alt="" className="w-6 h-6 rounded-md object-cover border border-white/15" />
+                                    ))}
+                                    <span className="text-[10px] font-black text-muted-foreground px-0.5">VS</span>
+                                    {enemyFlat.map((p: any, idx: number) => (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img key={`e-${idx}`} src={getBrawlerInfo(p.brawler).imageUrl} alt="" className="w-6 h-6 rounded-md object-cover border border-rose-400/25" />
+                                    ))}
+                                  </div>
+                                )}
+                                <div className="min-w-[64px] text-right">{scoreDisplay}</div>
+                                {data.source !== "saved" && (
+                                  <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                                )}
+                              </div>
+                            </button>
+
+                            {isOpen && (
+                              <div className="arena-battle-detail">
+                                <div className="space-y-2">
+                                  <p className="text-xs font-bold text-[#7dd3fc] tracking-wider border-b border-white/10 pb-1.5 flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-[#38bdf8]" />
+                                    味方チーム
+                                  </p>
+                                  <div className="flex flex-col gap-1.5">
+                                    {battle.my_team && battle.my_team.map((p: any, idx: number) => {
+                                      const bInfo = getBrawlerInfo(p.brawler);
+                                      const participantTag = typeof p.tag === "string" ? p.tag.trim() : "";
+                                      const isMe = Boolean(participantTag) && participantTag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0") === data.player_tag.replace(/^#+/, "").toUpperCase().replace(/O/g, "0");
+                                      return (
+                                        <div
+                                          key={idx}
+                                          onClick={participantTag ? () => handleSync(participantTag) : undefined}
+                                          className={`flex items-center gap-2.5 p-1.5 rounded-xl transition-colors group ${participantTag ? "cursor-pointer" : "cursor-default"} ${isMe ? "bg-[#ffce00]/12 border border-[#ffce00]/35" : participantTag ? "hover:bg-white/5 border border-transparent" : "border border-transparent"}`}
+                                        >
+                                          <Avatar className={`w-8 h-8 shrink-0 ${isMe ? "border border-[#ffce00]" : "border border-white/15"}`}>
+                                            <AvatarImage src={bInfo.imageUrl} />
+                                            <AvatarFallback className="bg-primary/10"><User className="w-4 h-4 text-primary/70" /></AvatarFallback>
+                                          </Avatar>
+                                          <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+                                            <span className={`text-xs sm:text-sm truncate font-bold ${isMe ? "text-[#ffce00]" : "text-foreground/95"}`} title={p.name}>
+                                              {p.name}
+                                            </span>
+                                            <span className="text-[11px] text-muted-foreground font-medium">{bInfo.nameJa}</span>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className="space-y-2 border-t sm:border-t-0 sm:border-l border-white/10 pt-3 sm:pt-0 sm:pl-4">
+                                  <p className="text-xs font-bold text-[#fda4af] tracking-wider border-b border-white/10 pb-1.5 flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-[#fb7185]" />
+                                    相手チーム
+                                  </p>
+                                  <div className="flex flex-col gap-1.5">
+                                    {battle.opponent_teams && battle.opponent_teams.map((team: any, t_idx: number) => (
+                                      <div key={t_idx} className="space-y-1.5">
+                                        {Array.isArray(team) && team.map((p: any, idx: number) => {
+                                          const bInfo = getBrawlerInfo(p.brawler);
+                                          const participantTag = typeof p.tag === "string" ? p.tag.trim() : "";
+                                          return (
+                                            <div
+                                              key={`${t_idx}-${idx}`}
+                                              onClick={participantTag ? () => handleSync(participantTag) : undefined}
+                                              className={`flex items-center gap-2.5 p-1.5 rounded-xl transition-colors group border border-transparent ${participantTag ? "hover:bg-white/5 cursor-pointer" : "cursor-default"}`}
+                                            >
+                                              <Avatar className="w-8 h-8 shrink-0 border border-rose-400/30">
+                                                <AvatarImage src={bInfo.imageUrl} />
+                                                <AvatarFallback className="bg-destructive/10"><User className="w-4 h-4 text-destructive/70" /></AvatarFallback>
+                                              </Avatar>
+                                              <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+                                                <span className="text-xs sm:text-sm truncate font-bold text-foreground/95" title={p.name}>{p.name}</span>
+                                                <span className="text-[11px] text-muted-foreground font-medium">{bInfo.nameJa}</span>
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                        {t_idx < battle.opponent_teams.length - 1 && <Separator className="my-1.5 opacity-40 bg-destructive/30" />}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+
+                      {filteredBattles.length > 15 && (
+                        <div className="pt-1 text-center">
+                          <Button variant="outline" size="sm" onClick={() => setShowAllBattles(v => !v)}>
+                            {showAllBattles ? "最新15件に戻す" : `残り${filteredBattles.length - 15}件をすべて表示`}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>;
+              })() : (
+                <div className="arena-dash-panel py-12 text-center text-sm text-muted-foreground">
+                  {data.source === "profile-only" ? "ブロスタのAPIから、このプレイヤーのバトル履歴を取得できませんでした。" : "バトル履歴がありません。"}
                 </div>
               )}
-            </div>
-          </TabsContent>
-        </Tabs>
+            </section>
+          )}
+
+          {/* Roster Tab (Uniform Compact NEO-STARR Cards) */}
+          {activeTab === "roster" && (
+            <section aria-label="所持キャラクター一覧" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  所持キャラ {Array.isArray(data.brawlers) ? data.brawlers.length : 0}体 · カードを押すと詳細ページへ移動します
+                </p>
+                <div className="flex items-center gap-2">
+                  <span id="player-brawler-sort-label" className="text-xs font-semibold text-muted-foreground">並び替え</span>
+                  <Select
+                    items={Object.entries(playerBrawlerSorts).map(([value, label]) => ({ value, label }))}
+                    value={brawlerSort}
+                    onValueChange={(value) => { if (value && Object.hasOwn(playerBrawlerSorts, value)) setBrawlerSort(value as PlayerBrawlerSort) }}
+                  >
+                    <SelectTrigger aria-labelledby="player-brawler-sort-label" className="w-[210px] border-white/15 bg-[rgba(9,14,29,0.85)] text-xs font-bold data-[size=default]:h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(playerBrawlerSorts).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                {sortPlayerBrawlers(Array.isArray(data.brawlers) ? data.brawlers : [], brawlerSort).map((brawler) => {
+                  const maxPower = 11;
+                  const power = brawler.power || 1;
+                  const powerRatio = (power / maxPower) * 100;
+                  const gadgets = Array.isArray(brawler.gadgets) ? brawler.gadgets : [];
+                  const starPowers = Array.isArray(brawler.starPowers) ? brawler.starPowers : [];
+                  const gears = Array.isArray(brawler.gears) ? brawler.gears : [];
+                  const hyperCharges = Array.isArray(brawler.hyperCharges) ? brawler.hyperCharges : [];
+
+                  return (
+                    // Detail pages run in Pages Functions, outside Next's static RSC router.
+                    // eslint-disable-next-line @next/next/no-html-link-for-pages
+                    <a key={brawler.id} href={brawlerPath(brawler.name)} aria-label={`${getBrawlerInfo(brawler.name).nameJa}の詳細を見る`} className="block min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
+                      <div className="arena-roster-card tabular-nums">
+                        <div className="flex items-center gap-3">
+                          <div className="relative shrink-0">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`https://cdn.brawlify.com/brawlers/borders/${brawler.id}.png`}
+                              alt={brawler.name}
+                              className="w-12 h-12 rounded-xl border border-white/20 bg-[#090e1d]/70 object-cover"
+                              onError={(e) => { e.currentTarget.src = "https://cdn.brawlify.com/brawler/shelly.png"; }}
+                            />
+                            <span className="absolute -bottom-1 -right-1 bg-[#ffce00] text-[#0f1526] text-[10px] font-black px-1.5 py-0.5 rounded leading-none border border-[#090e1d]">
+                              {power}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <h4 className="font-extrabold text-base truncate text-white">{getBrawlerInfo(brawler.name).nameJa}</h4>
+                              {power === maxPower && (
+                                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">MAX</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-xs font-semibold text-muted-foreground">
+                              <Trophy className="w-3.5 h-3.5 text-[#ffce00]" />
+                              <span className="text-[#ffce00] font-extrabold">{brawler.trophies || 0}</span>
+                              <span className="opacity-40">/</span>
+                              <span>{brawler.highestTrophies || brawler.trophies || 0}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {power < maxPower && (
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-[11px] text-muted-foreground">
+                              <span>パワー</span>
+                              <span>{power} / {maxPower}</span>
+                            </div>
+                            <Progress value={powerRatio} className="h-1.5" />
+                          </div>
+                        )}
+
+                        <div className="arena-roster-equip">
+                          <div className="arena-roster-eq-slot" title={`ガジェット: ${gadgets.map(g => g.name).join(", ") || "なし"}`}>
+                            <span className="text-[9px] font-bold text-emerald-400">G</span>
+                            <div className="flex items-center gap-0.5">
+                              {gadgets.length > 0 ? gadgets.slice(0, 2).map((g) => (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img key={g.id} src={`https://cdn.brawlify.com/gadgets/regular/${g.id}.png`} alt={g.name} className="w-5 h-5 rounded-full border border-emerald-500/40" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                              )) : <span className="text-[10px] text-muted-foreground">-</span>}
+                            </div>
+                          </div>
+                          <div className="arena-roster-eq-slot" title={`スターパワー: ${starPowers.map(s => s.name).join(", ") || "なし"}`}>
+                            <span className="text-[9px] font-bold text-amber-400">SP</span>
+                            <div className="flex items-center gap-0.5">
+                              {starPowers.length > 0 ? starPowers.slice(0, 2).map((s) => (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img key={s.id} src={`https://cdn.brawlify.com/star-powers/regular/${s.id}.png`} alt={s.name} className="w-5 h-5 rounded-full border border-amber-500/40" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                              )) : <span className="text-[10px] text-muted-foreground">-</span>}
+                            </div>
+                          </div>
+                          <div className="arena-roster-eq-slot" title={`ギア: ${gears.map(g => g.name).join(", ") || "なし"}`}>
+                            <span className="text-[9px] font-bold text-sky-400">ギア</span>
+                            <div className="flex items-center gap-0.5">
+                              {gears.length > 0 ? (
+                                <>
+                                  {gears.slice(0, 2).map((g) => (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img key={g.id} src={`https://cdn.brawlify.com/gears/regular/${g.id}.png`} alt={g.name} className="w-5 h-5 rounded-full border border-sky-500/40" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                                  ))}
+                                  {gears.length > 2 && <span className="text-[10px] font-extrabold text-sky-300">+{gears.length - 2}</span>}
+                                </>
+                              ) : <span className="text-[10px] text-muted-foreground">-</span>}
+                            </div>
+                          </div>
+                          <div className="arena-roster-eq-slot" title={`ハイパーチャージ: ${hyperCharges.map(h => h.name).join(", ") || "なし"}`}>
+                            <span className="text-[9px] font-bold text-purple-400">HC</span>
+                            <div className="flex items-center gap-0.5">
+                              {hyperCharges.length > 0 ? hyperCharges.slice(0, 1).map((h) => (
+                                <Avatar key={h.id} className="w-5 h-5 rounded-full border border-purple-500/50">
+                                  <AvatarImage src={`https://cdn.bsinfox.com/hypercharges/${h.id}.png`} alt={h.name} className="rounded-full object-contain" />
+                                  <AvatarFallback role="img" aria-label={h.name} className="rounded-full bg-purple-600 text-white">
+                                    <Zap className="w-3 h-3" aria-hidden="true" />
+                                  </AvatarFallback>
+                                </Avatar>
+                              )) : <span className="text-[10px] text-muted-foreground">-</span>}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </a>
+                  );
+                })}
+                {(!data.brawlers || data.brawlers.length === 0) && (
+                  <div className="col-span-full arena-dash-panel py-12 text-center text-sm text-muted-foreground">
+                    キャラクターデータがありません。
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </div>
       )}
     

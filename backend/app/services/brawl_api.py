@@ -132,6 +132,21 @@ async def get_brawlers():
     return await _get_url(f"{BRAWL_API_BASE_URL}/brawlers", "brawlers")
 
 
+async def get_player_rankings(country_code: str = "global", limit: int = 20):
+    code = str(country_code or "global").strip()
+    if code.lower() == "global":
+        code = "global"
+    elif len(code) == 2 and code.isascii() and code.isalpha():
+        code = code.upper()
+    else:
+        raise ValueError("Invalid ranking country code")
+    bounded_limit = max(1, min(int(limit), 200))
+    return await _get_url(
+        f"{BRAWL_API_BASE_URL}/rankings/{code}/players?limit={bounded_limit}",
+        f"rankings/{code}/players",
+    )
+
+
 async def get_player_battlelog(player_tag: str):
     return await _get_resource("players", player_tag, "/battlelog")
 

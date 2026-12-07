@@ -14,6 +14,9 @@ import { PlayerFaq, PlayerHeader } from "@/app/player/player-intro"
 import AboutView from "@/app/about/about-view"
 import PrivacyView from "@/app/privacy/privacy-view"
 import ContactView from "@/app/contact/contact-view"
+import GuidesIndexView from "@/app/guides/guides-index-view"
+import GuideDetailView from "@/app/guides/guide-detail-view"
+import { getGuideBySlug } from "@/lib/guides"
 import { SiteFooter } from "@/components/site-footer"
 import DraftCompanionPage from "@/app/companion/companion-view"
 import type { DraftCategories } from "@/lib/draft-categories"
@@ -29,7 +32,7 @@ export type OverviewPage = ({ kind: "home"; path: "/" } | { kind: "tier"; path: 
   initialMatchups: InitialMatchups
   catalog?: BrawlerSnapshot["catalog"]
 }
-export type ToolPage = { kind: "player"; path: "/player" } | { kind: "about"; path: "/about" } | { kind: "privacy"; path: "/privacy" } | { kind: "contact"; path: "/contact" } | { kind: "companion"; path: "/companion"; categories: DraftCategories }
+export type ToolPage = { kind: "player"; path: "/player" } | { kind: "about"; path: "/about" } | { kind: "privacy"; path: "/privacy" } | { kind: "contact"; path: "/contact" } | { kind: "guides"; path: "/guides" } | { kind: "guide"; path: string; slug: string } | { kind: "companion"; path: "/companion"; categories: DraftCategories }
 export type RuntimePage = PublicPage | OverviewPage | ToolPage
 
 function PageView({ page, href }: { page: RuntimePage; href: string }) {
@@ -41,6 +44,11 @@ function PageView({ page, href }: { page: RuntimePage; href: string }) {
   if (page.kind === "about") return <AboutView />
   if (page.kind === "privacy") return <PrivacyView />
   if (page.kind === "contact") return <ContactView />
+  if (page.kind === "guides") return <GuidesIndexView />
+  if (page.kind === "guide") {
+    const guide = getGuideBySlug(page.slug)
+    return guide ? <GuideDetailView guide={guide} /> : <GuidesIndexView />
+  }
   if (page.kind === "companion") {
     const params = new URL(href, "https://brawl-lab.sozai-hub.com").searchParams
     return <DraftCompanionPage initialCategories={page.categories} initialQueryMode={params.get("mode") || ""} initialQueryMap={params.get("map") || ""} />

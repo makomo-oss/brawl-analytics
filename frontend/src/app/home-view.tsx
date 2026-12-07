@@ -26,6 +26,7 @@ import { fetchPublicStats, getCachedPublicStats } from "@/lib/public-stats-cache
 import { tierSummary } from "@/lib/page-insights";
 import { DataSummary } from "@/components/data-summary";
 import { isValidBrawlTagFormat, normalizeBrawlTag } from "@/lib/brawl-tag";
+import { GUIDES } from "@/lib/guides";
 
 interface RecentSearch {
   tag: string;
@@ -578,6 +579,57 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           <p>キャラごとの勝率や対面相性をチェック。気になるキャラから、分析を深めよう。</p>
         </div>
         <BrawlerDirectoryLink className="arena-directory-action">キャラ一覧を見る<ArrowRight aria-hidden="true" /></BrawlerDirectoryLink>
+      </section>
+
+      {/* ========================================================================= */}
+      {/* ④ ブロスタ攻略ガイド（オリジナル解説記事セクション） */}
+      {/* ========================================================================= */}
+      <section className="space-y-4 pt-2" aria-labelledby="arena-guides-title">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className="space-y-1 min-w-0">
+            <h2 id="arena-guides-title" className="arena-section-title">
+              ブロスタ攻略ガイド・データ活用解説
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              ガチバトルのBAN・ピック戦略から、勝率・信頼区間の読み方、モード別の立ち回りまでを解説しています。
+            </p>
+          </div>
+          <Link
+            href="/guides"
+            className="text-xs font-semibold text-primary hover:text-primary/80 inline-flex items-center gap-1 min-h-11 transition-colors py-2 shrink-0"
+          >
+            すべての攻略ガイドを見る <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {GUIDES.map((guide) => (
+            <article
+              key={guide.slug}
+              className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 flex flex-col justify-between gap-3 hover:border-primary/40 transition-colors"
+            >
+              <div className="space-y-2">
+                <span className="inline-flex items-center rounded-full bg-primary/15 border border-primary/30 px-2 py-0.5 text-[11px] font-bold text-primary">
+                  {guide.category}
+                </span>
+                <h3 className="text-sm font-extrabold leading-snug text-zinc-100">
+                  <Link href={`/guides/${guide.slug}`} className="hover:text-primary hover:underline">
+                    {guide.shortTitle}
+                  </Link>
+                </h3>
+                <p className="text-xs leading-relaxed text-muted-foreground line-clamp-3">
+                  {guide.description}
+                </p>
+              </div>
+              <Link
+                href={`/guides/${guide.slug}`}
+                className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline pt-1"
+              >
+                解説を読む <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </Link>
+            </article>
+          ))}
+        </div>
       </section>
 
       {/* 既存のキャラクター対面詳細・データ取得を維持 */}

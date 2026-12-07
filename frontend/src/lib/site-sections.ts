@@ -6,6 +6,7 @@ export const SITE_SECTIONS = [
   { path: "/modes", label: "モード別", description: "モードごとのキャラ別勝率ランキング" },
   { path: "/maps", label: "マップ別", description: "マップごとのキャラ別勝率ランキング" },
   { path: "/companion", label: "BAN・ピック", description: "ガチバトルのBAN・ピック候補を対戦データで提案" },
+  { path: "/guides", label: "攻略ガイド", description: "ガチバトルのBAN・ピック戦略、Tier表の見方、モード別の立ち回り解説記事" },
   { path: "/about", label: "運営・集計方法", description: "データの出典、集計方法、更新頻度、免責事項" },
   { path: "/privacy", label: "プライバシーポリシー", description: "広告配信・Cookie・プレイヤーデータ・お問い合わせ情報の取り扱い" },
   { path: "/contact", label: "お問い合わせ・要望", description: "機能要望・不具合報告・データ修正依頼などの送信フォーム" },

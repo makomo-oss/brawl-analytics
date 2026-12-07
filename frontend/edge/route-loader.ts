@@ -1,9 +1,15 @@
 import type { RuntimePage } from "./app"
 import { isTierListData } from "@/lib/tier-data"
 import { isDraftCategories } from "@/lib/draft-categories"
+import { isGuideSlug } from "@/lib/guides"
 
 export function isRuntimePath(path: string) {
-  return path === "/" || /^\/(?:player|companion|tier|about|privacy|contact)$/.test(path) || /^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(path)
+  if (path === "/" || /^\/(?:player|companion|tier|guides|about|privacy|contact)$/.test(path)) return true
+  if (path.startsWith("/guides/")) {
+    const slug = path.slice("/guides/".length)
+    return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && isGuideSlug(slug)
+  }
+  return /^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(path)
 }
 
 export function isRuntimePage(value: unknown, path: string): value is RuntimePage {
@@ -14,6 +20,8 @@ export function isRuntimePage(value: unknown, path: string): value is RuntimePag
     case "about": return path === "/about"
     case "privacy": return path === "/privacy"
     case "contact": return path === "/contact"
+    case "guides": return path === "/guides"
+    case "guide": return typeof page.slug === "string" && isGuideSlug(page.slug) && path === `/guides/${page.slug}`
     case "companion": return path === "/companion" && isDraftCategories(page.categories)
     case "home": case "tier": return path === (page.kind === "home" ? "/" : "/tier") && isTierListData(page.tierData) && !!page.initialMatchups
     case "directory": return path === "/brawlers" && Array.isArray(page.entries)

@@ -10,6 +10,7 @@ import { isDraftCategories } from "@/lib/draft-categories"
 import { llmsFullTxt, llmsTxt } from "@/lib/llms-txt"
 import { ABOUT_REVISED } from "@/lib/about"
 import { PRIVACY_REVISED } from "@/lib/privacy"
+import { GUIDES, GUIDES_REVISED, isGuideSlug } from "@/lib/guides"
 import { normalizeDate } from "@/lib/dates"
 import { applyBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { handleContactRequest, type ContactEnv } from "./contact-api"
@@ -292,7 +293,7 @@ async function liveCondition(
 }
 
 function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], maps: [] }) {
-  const paths = ["/", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/about", "/privacy", "/contact"]
+  const paths = ["/", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/guides", "/about", "/privacy", "/contact"]
   const entries = brawlerEntries(index).filter(entry => Object.values(index.overview).some(data => data.characters[entry.name]?.sample_sufficient))
   const dates = Object.values(index.overview).flatMap(data => {
     const raw = data.updated_at
@@ -301,9 +302,10 @@ function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], m
     return Number.isFinite(stamp) ? [new Date(stamp).toISOString()] : []
   }).sort().reverse()
   const conditionUrls = [...conditions.modes, ...conditions.maps].map(entry => `<url><loc>${SITE_URL}${escapeHtml(entry.path)}</loc>${entry.updatedAt ? `<lastmod>${escapeHtml(entry.updatedAt)}</lastmod>` : ""}</url>`).join("")
+  const guideUrls = GUIDES.map(guide => `<url><loc>${SITE_URL}/guides/${escapeHtml(guide.slug)}</loc><lastmod>${escapeHtml(guide.updatedAt)}</lastmod></url>`).join("")
   const cohortDate = (type: "global" | "gachi") => normalizeDate(index.overview[type].updated_at)
-  const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/about": ABOUT_REVISED, "/privacy": PRIVACY_REVISED }
-  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${SITE_URL}${path}</loc>${lastmod[path] ? `<lastmod>${lastmod[path]}</lastmod>` : ""}</url>`).join("")}${conditionUrls}${entries.map(entry => `<url><loc>${SITE_URL}/brawlers/${escapeHtml(entry.slug)}</loc>${dates[0] ? `<lastmod>${dates[0]}</lastmod>` : ""}</url>`).join("")}</urlset>`
+  const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/guides": GUIDES_REVISED, "/about": ABOUT_REVISED, "/privacy": PRIVACY_REVISED }
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${SITE_URL}${path}</loc>${lastmod[path] ? `<lastmod>${lastmod[path]}</lastmod>` : ""}</url>`).join("")}${guideUrls}${conditionUrls}${entries.map(entry => `<url><loc>${SITE_URL}/brawlers/${escapeHtml(entry.slug)}</loc>${dates[0] ? `<lastmod>${dates[0]}</lastmod>` : ""}</url>`).join("")}</urlset>`
 }
 
 const worker = {
@@ -314,12 +316,17 @@ const worker = {
     const isCondition = /^\/(?:modes|maps)(?:\/|$)/.test(url.pathname)
     const isOverview = url.pathname === "/" || /^\/tier\/?$/.test(url.pathname)
     const isTool = /^\/(?:player|about|privacy|contact)\/?$/.test(url.pathname)
+    const isGuideRoute = url.pathname === "/guides" || url.pathname.startsWith("/guides/")
     const isCompanion = /^\/companion\/?$/.test(url.pathname)
-    const isDynamic = isTool || isCompanion || isOverview || isCondition || url.pathname === "/brawlers" || url.pathname.startsWith("/brawlers/") || !!TEXT_TYPES[url.pathname]
+    const isDynamic = isTool || isGuideRoute || isCompanion || isOverview || isCondition || url.pathname === "/brawlers" || url.pathname.startsWith("/brawlers/") || !!TEXT_TYPES[url.pathname]
     if (!isDynamic) return env.ASSETS.fetch(request)
     if (!["GET", "HEAD"].includes(request.method)) return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } })
     const path = url.pathname === "/" ? "/" : url.pathname.replace(/\/$/, "")
     if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 308)
+    const notFoundResponse = () => new Response(request.method === "HEAD" ? null : renderNotFound(), {
+      status: 404,
+      headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, follow" },
+    })
     if (isTool) {
       // Tool documents contain no player data or query values. Reuse the same
       // shell as public pages so every entry URL can navigate without reloads.
@@ -342,10 +349,24 @@ const worker = {
           )
       return new Response(body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
     }
-    const notFoundResponse = () => new Response(request.method === "HEAD" ? null : renderNotFound(), {
-      status: 404,
-      headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, follow" },
-    })
+    if (isGuideRoute) {
+      if (path !== "/guides") {
+        const slug = path.slice("/guides/".length)
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !isGuideSlug(slug)) return notFoundResponse()
+      }
+      const document = await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path}.document`))
+      if (request.method === "HEAD") {
+        await document.body?.cancel()
+        return new Response(null, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+      }
+      if (!document.ok) await document.body?.cancel()
+      const body = document.ok
+        ? document.body
+        : path === "/guides"
+          ? renderPage({ kind: "guides", path: "/guides" })
+          : renderPage({ kind: "guide", path, slug: path.slice("/guides/".length) })
+      return new Response(body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+    }
     if (!/^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(path) && !TEXT_TYPES[path] && !isOverview && !isCompanion) return notFoundResponse()
     const key = new Request(`${url.origin}/__brawler-cache/${runtimeVersion}${path}`)
     const cache = await caches.open("brawler-pages")

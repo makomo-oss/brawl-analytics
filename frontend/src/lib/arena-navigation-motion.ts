@@ -1,5 +1,5 @@
 const sections = ["/", "/player", "/tier", "/brawlers", "/companion", "/guides"]
-const mobileSections = ["/", "/brawlers", "/player", "/tier", "/companion", "/guides"]
+const mobileSections = ["/", "/brawlers", "/player", "/tier", "/companion"]
 
 function section(path: string, order: string[]) {
   if (/^\/(modes|maps)(\/|$)/.test(path)) return order.indexOf("/tier")

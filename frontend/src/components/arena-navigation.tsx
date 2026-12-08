@@ -83,7 +83,7 @@ export function ArenaNavigation({ pathname, visible }: { pathname: string; visib
     </header>
     <nav ref={mobile.navigation} className={`arena-bottom-nav${visible ? "" : " is-hidden"}`} aria-label="モバイルナビゲーション">
       <span ref={mobile.indicator} className="arena-nav-indicator arena-mobile-indicator" aria-hidden="true" />
-      {[destinations[3], destinations[1], destinations[2], destinations[4], destinations[5]].map(item =>
+      {[destinations[3], destinations[1], destinations[2], destinations[4]].map(item =>
         <Destination key={item.href} item={item} pathname={pathname} mobile />)}
     </nav>
   </>;

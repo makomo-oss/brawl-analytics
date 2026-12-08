@@ -18,8 +18,9 @@ assert.equal(direction("/maps/beach-ball", "/brawlers", "pop", true), "backward"
 assert.equal(direction("/companion", "/guides", "push"), "forward")
 assert.equal(direction("/guides", "/tier", "push"), "backward")
 assert.equal(direction("/guides/ranked-ban-pick-basics", "/guides", "push"), "backward")
-assert.equal(direction("/companion", "/guides", "push", true), "forward")
-assert.equal(direction("/guides", "/brawlers", "push", true), "backward")
+assert.equal(direction("/guides", "/brawlers", "push", true), "forward", "Mobile /guides is outside bottom-bar tab order and follows history direction")
+assert.equal(direction("/guides", "/brawlers", "pop", true), "backward")
+assert.equal(direction("/guides/ranked-ban-pick-basics", "/guides", "push", true), "backward")
 
 const old = { x: 20, y: 5, width: 90, height: 42 }
 const next = { x: 180, y: 5, width: 120, height: 42 }

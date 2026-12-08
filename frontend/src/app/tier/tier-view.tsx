@@ -648,10 +648,10 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
                                     src={info.imageUrl}
                                     alt={info.nameJa}
                                     className="object-cover w-full h-full relative z-10"
-                                    onError={(e) => { e.currentTarget.src = 'https://cdn.brawlify.com/brawler/shelly.png'; }}
+                                    onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.onerror = null; }}
                                   />
                                 )}
-                                <User className="w-6 h-6 text-primary/40 absolute" />
+                                <User aria-hidden="true" className="w-6 h-6 text-primary/40 absolute" />
                               </div>
                               <span className="arena-tier-chip-name">{info.nameJa}</span>
                             </BrawlerPreviewLink>
@@ -688,6 +688,10 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
               : `上位プレイヤーの直近60日のバトルログ（${(tierData?.metrics?.analyzed_matches ?? 0).toLocaleString()} 件のプレイヤー戦績）から算出。直近30日を重視したランキング。`
             }
           </p>
+          <nav aria-label="Tier表の読み方ガイド" className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs font-bold text-primary">
+            <DocumentLink href="/guides/how-to-read-tier-and-winrate" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">Tier表・勝率・信頼区間の正しい読み方</DocumentLink>
+            <DocumentLink href="/guides" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">攻略ガイド一覧</DocumentLink>
+          </nav>
         </section>
       )}
       {initialPickups.length > 0 && (
@@ -823,10 +827,10 @@ export default function TierListPage({ initialTierData, initialMatchups, initial
                         src={selectedInfo.imageUrl}
                         alt={selectedChar.character_id}
                         className="object-cover w-full h-full rounded-lg absolute inset-0 z-10"
-                        onError={(e) => { e.currentTarget.src = 'https://cdn.brawlify.com/brawler/shelly.png'; }}
+                        onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.onerror = null; }}
                       />
                     )}
-                    <User className="w-8 h-8 text-primary/40" />
+                    <User aria-hidden="true" className="w-8 h-8 text-primary/40" />
                   </div>
                   <div className="min-w-0">
                     <SheetTitle className="text-2xl sm:text-3xl font-black capitalize">{getBrawlerInfo(selectedChar.character_id).nameJa}</SheetTitle>

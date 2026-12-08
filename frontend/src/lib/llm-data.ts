@@ -1,5 +1,5 @@
 import type { BrawlerPageData, CharacterStats, Cohort, PairRow, brawlerEntries } from "./brawler-page-data"
-import { conditionPath, MODE_SLUGS, type ConditionIndex, type ConditionPageData } from "./condition-pages"
+import { conditionPath, isEligibleConditionScope, MODE_SLUGS, type ConditionIndex, type ConditionPageData } from "./condition-pages"
 import { SITE_URL } from "./seo"
 import { SITE_ID, PUBLISHER_ID, GAME_ID, CATALOG_ID, LICENSE_URL, catalogNode, reference, siteNodes } from "./site-schema"
 import { filterAndSortBrawlers } from "./brawler-directory"
@@ -12,7 +12,7 @@ export type PublicPage = { path: string } & (
   { kind: "conditions"; index: ConditionIndex; category: "modes" | "maps" }
 )
 export const dataPath = (path: string) => `/data${path}${/^\/(brawlers|modes|maps)$/.test(path) ? "/index" : ""}.json`
-export const indexablePage = (page: PublicPage) => page.kind === "detail" ? Object.values(page.data.cohorts).some(cohort => cohort.stats?.sample_sufficient) : page.kind === "condition" ? Object.values(page.data.cohorts).some(cohort => cohort.rows.some(row => row.sample_sufficient)) : true
+export const indexablePage = (page: PublicPage) => page.kind === "detail" ? Object.values(page.data.cohorts).some(cohort => cohort.stats?.sample_sufficient) : page.kind === "condition" ? Object.values(page.data.cohorts).some(cohort => isEligibleConditionScope(cohort.rows)) : true
 const absolute = (path: string) => `${SITE_URL}${path}`
 const entityId = (path: string) => `${absolute(path)}#entity`
 const datasetId = (path: string, cohort: Cohort) => `${absolute(path)}#dataset-${cohort}`

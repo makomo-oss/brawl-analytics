@@ -9,7 +9,9 @@ export const SITE_SECTIONS = [
   { path: "/guides", label: "攻略ガイド", description: "ガチバトルのBAN・ピック戦略、Tier表の見方、モード別の立ち回り解説記事" },
   { path: "/about", label: "運営・集計方法", description: "データの出典、集計方法、更新頻度、免責事項" },
   { path: "/privacy", label: "プライバシーポリシー", description: "広告配信・Cookie・プレイヤーデータ・お問い合わせ情報の取り扱い" },
+  { path: "/terms", label: "利用規約", description: "ブロラボの利用条件・禁止事項・知的財産権・免責事項" },
   { path: "/contact", label: "お問い合わせ・要望", description: "機能要望・不具合報告・データ修正依頼などの送信フォーム" },
 ] as const
 
+export const FAN_CONTENT_POLICY_URL = "https://supercell.com/en/fan-content-policy/jp/"
 export const FAN_CONTENT_NOTICE = "このコンテンツは非公式であり、Supercellによって承認されたものではありません。詳しくはSupercellのファンコンテンツポリシー（www.supercell.com/fan-content-policy）をご覧ください。"

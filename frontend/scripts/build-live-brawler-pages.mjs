@@ -99,7 +99,7 @@ await writeFile(resolve(root, "edge/generated-shell.json"), JSON.stringify({ lin
 // Pre-render the cold-start fallback using exactly the live renderer/payload.
 // Serving these bytes does not consume the edge CPU budget for a second SSR.
 const renderer = await build({ ...common, entryPoints: ["edge/server.tsx"], write: false })
-const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(renderer.outputFiles[0].contents).toString("base64")}`)
+const { renderPage, renderNotFound } = await import(`data:text/javascript;base64,${Buffer.from(renderer.outputFiles[0].contents).toString("base64")}`)
 async function writeDocument(page) {
   const path = resolve(root, `out/__rendered-pages${page.path === "/" ? "/index" : page.path}.document`)
   await mkdir(resolve(path, ".."), { recursive: true })
@@ -115,11 +115,46 @@ await writeDocument({ kind: "player", path: "/player" })
 await writeDocument({ kind: "about", path: "/about" })
 await writeDocument({ kind: "privacy", path: "/privacy" })
 await writeDocument({ kind: "contact", path: "/contact" })
+await writeDocument({ kind: "terms", path: "/terms" })
 await writeDocument({ kind: "guides", path: "/guides" })
 for (const guide of GUIDES) await writeDocument({ kind: "guide", path: `/guides/${guide.slug}`, slug: guide.slug })
 await writeDocument(companion)
+const notFoundHtml = renderNotFound()
+await writeFile(resolve(root, "out/404.html"), notFoundHtml)
+await writeFile(resolve(root, "out/_not-found.html"), notFoundHtml)
 await build({ ...common, entryPoints: ["edge/worker.ts"], outfile: "out/_worker.js" })
-await writeFile(resolve(root, "out/_routes.json"), JSON.stringify({ version: 1, include: ["/", "/tier", "/tier/", "/player", "/player/", "/guides", "/guides/*", "/about", "/about/", "/privacy", "/privacy/", "/contact", "/contact/", "/api/contact", "/llms.txt", "/llms-full.txt", "/companion", "/companion/", "/brawlers", "/brawlers/*", "/modes", "/modes/*", "/maps", "/maps/*", "/data/*", "/sitemap.xml"], exclude: [] }))
+await writeFile(resolve(root, "out/_routes.json"), JSON.stringify({
+  version: 1,
+  include: ["/*"],
+  exclude: [
+    "/_next/*",
+    "/images/*",
+    "/__brawler-snapshots/*",
+    "/__companion-snapshots/*",
+    "/__condition-snapshots/*",
+    "/__overview-snapshots/*",
+    "/__rendered-pages/*",
+    "/favicon.ico",
+    "/favicon.png",
+    "/favicon.svg",
+    "/icon.svg",
+    "/icon.png",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable.png",
+    "/apple-icon.png",
+    "/apple-touch-icon.png",
+    "/manifest.json",
+    "/robots.txt",
+    "/ads.txt",
+    "/file.svg",
+    "/globe.svg",
+    "/next.svg",
+    "/vercel.svg",
+    "/window.svg",
+    clientPath,
+  ],
+}))
 console.log(`Live character pages built: ${clientPath}`)
 // Browser-oriented React UI dependencies may keep MessageChannels open in Node.
 // Every build/write above is awaited; this command has no remaining work.

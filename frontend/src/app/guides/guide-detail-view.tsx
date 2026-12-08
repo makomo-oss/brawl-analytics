@@ -1,5 +1,5 @@
 import Link from "@/components/document-link"
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Lightbulb } from "lucide-react"
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Lightbulb, ShieldCheck } from "lucide-react"
 import { GUIDES, type GuideArticle } from "@/lib/guides"
 import { jstDate } from "@/lib/dates"
 
@@ -96,6 +96,25 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
         </section>
       ))}
     </div>
+
+    <aside aria-labelledby="guide-author-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-primary/15 border border-primary/30 text-primary shrink-0" aria-hidden="true">
+          <ShieldCheck className="w-4 h-4" />
+        </span>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">執筆・監修</p>
+          <h2 id="guide-author-title" className="font-bold text-sm sm:text-base text-zinc-100">ブロラボ運営チーム</h2>
+        </div>
+      </div>
+      <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+        Brawl Stars 公式 API から収集した直近60日の対戦データおよびガチバトル（エリート以上）の統計をもとに、再現しやすい立ち回り・ドラフト判断を整理・検証しています。内容のご指摘や改善要望は随時受け付けています。
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium pt-0.5">
+        <Link href="/about#operator" className="text-primary hover:underline">運営者情報・集計方法を見る</Link>
+        <Link href="/contact" className="text-primary hover:underline">記事の誤り・ご要望を連絡する</Link>
+      </div>
+    </aside>
 
     <section aria-labelledby="guide-related-tools" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 sm:p-6 space-y-4">
       <h2 id="guide-related-tools" className="font-bold text-base sm:text-lg text-zinc-100">

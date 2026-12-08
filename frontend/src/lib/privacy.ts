@@ -1,6 +1,6 @@
 // Content revision of /privacy (also its sitemap lastmod). Update when the
 // privacy policy text changes.
-export const PRIVACY_REVISED = "2026-11-29T00:00:00Z"
+export const PRIVACY_REVISED = "2026-12-08T00:00:00Z"
 
 export const privacyCopy = {
   title: "プライバシーポリシー｜広告配信・Cookie・データの取り扱い",

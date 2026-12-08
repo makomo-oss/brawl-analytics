@@ -1,15 +1,25 @@
 import Link from "@/components/document-link"
 import type { FaqItem } from "@/lib/faq"
 
-// Closed by default and without height animation so adding it never shifts
-// the existing layout. Hook-free: works in Server Components, client views
-// and the Worker's renderToString.
-export function FaqSection({ id, items, title = "よくある質問" }: { id: string; items: FaqItem[]; title?: string }) {
+// Opens the leading items in initial SSR HTML without height animation so
+// primary Q&A copy is immediately readable with zero CLS and full FAQPage JSON-LD
+// parity. Hook-free: works in Server Components, client views and the Worker's renderToString.
+export function FaqSection({
+  id,
+  items,
+  title = "よくある質問",
+  defaultOpenCount = 2,
+}: {
+  id: string
+  items: FaqItem[]
+  title?: string
+  defaultOpenCount?: number
+}) {
   if (!items.length) return null
   return <section id={id} aria-labelledby={`${id}-title`} className="space-y-3 min-w-0">
     <h2 id={`${id}-title`} className="font-bold text-lg">{title}</h2>
     <div className="divide-y divide-border/40 rounded-2xl border border-zinc-800/80 bg-zinc-900/40">
-      {items.map(item => <details key={item.question} className="group px-4 py-1 sm:px-5 sm:py-1.5">
+      {items.map((item, index) => <details key={item.question} open={index < defaultOpenCount} className="group px-4 py-1 sm:px-5 sm:py-1.5">
         <summary className="cursor-pointer list-none font-bold text-sm text-zinc-200 flex min-h-11 items-center justify-between gap-3 py-2.5 sm:py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 break-words">{item.question}</span>
           <span aria-hidden="true" className="shrink-0 text-muted-foreground transition-transform group-open:rotate-45">＋</span>

@@ -210,9 +210,22 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
         </div>
       )}
 
-      <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground pt-1">
-        全{entries.length}キャラのTier・勝率・使用率を、全体とガチバトル（エリート以上）の対戦データで比較できます。
-      </p>
+      <section aria-labelledby="brawler-directory-guide-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-2.5">
+        <h2 id="brawler-directory-guide-title" className="font-bold text-base sm:text-lg text-zinc-100">
+          キャラ一覧の使い方と勝率・Tierの読み方
+        </h2>
+        <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+          全{entries.length}キャラのTier・勝率・使用率を、全体とガチバトル（エリート以上）の対戦データで一覧比較できます。右上の切替ボタンで集計対象を変更でき、レア度フィルターや並び替えを使えば「育成優先度が高い高勝率キャラ」や「よく使われている環境キャラ」を素早く絞り込めます。
+        </p>
+        <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+          集計件数が少ないキャラは一時的な偏りを防ぐため「データ不足」と表示しています。気になるキャラを選ぶと、モード別・マップ別の勝率や有利・不利な対面相性、相性のよい味方データまで詳細に確認できます。統計データの見方を詳しく知りたい場合は、攻略ガイドもあわせてご覧ください。
+        </p>
+        <nav aria-label="キャラ分析ガイド" className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs sm:text-sm font-bold text-primary">
+          <Link prefetch={false} href="/guides/how-to-read-tier-and-winrate" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">Tier表・勝率の正しい読み方</Link>
+          <Link prefetch={false} href="/guides/matchup-counter-and-synergy" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">対面相性と味方シナジーの考え方</Link>
+          <Link prefetch={false} href="/guides" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">攻略ガイド一覧</Link>
+        </nav>
+      </section>
 
       <nav aria-label="関連ランキング" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-primary pt-1">
         <Link href="/modes" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:underline">モード別ランキング</Link>

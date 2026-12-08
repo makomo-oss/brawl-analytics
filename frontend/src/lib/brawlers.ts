@@ -2,11 +2,8 @@ import catalogSeed from "./brawler-catalog.json"
 
 export interface BrawlerRarity { id: number; name: string }
 
-// Legacy/limited-time entries absent from the active catalog seed.
-// Active brawlers are populated automatically from brawler-catalog.json and refreshed live from /meta/brawlers.
-export const BRAWLER_MAP: Record<string, { ja: string, imageUrl: string, rarity?: BrawlerRarity | null }> = {
-  "buzz lightyear": { ja: "バズ・ライトイヤー", imageUrl: "https://cdn.brawlify.com/brawlers/borders/16000088.png" },
-}
+// Populated from brawler-catalog.json and refreshed live from /meta/brawlers.
+export const BRAWLER_MAP: Record<string, { ja: string, imageUrl: string, rarity?: BrawlerRarity | null }> = {}
 
 // Bundled last-known data is immediately available, including when offline.
 for (const row of catalogSeed) {

@@ -4,6 +4,8 @@ import { brawlerEntries, brawlerPage } from "@/lib/brawler-page-data"
 import { SITE_URL } from "@/lib/seo"
 import { conditionIndex } from "@/lib/condition-pages"
 import { GUIDES, GUIDES_REVISED } from "@/lib/guides"
+import { ABOUT_REVISED } from "@/lib/about"
+import { TERMS_REVISED } from "@/lib/terms"
 
 export const dynamic = "force-static"
 
@@ -13,10 +15,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const snapshot = await getSnapshot()
   const details = brawlerEntries(snapshot).map(entry => brawlerPage(snapshot, entry.slug))
   const conditions = conditionIndex(snapshot)
+  const staticLastModified: Record<string, string> = {
+    "/guides": GUIDES_REVISED,
+    "/about": ABOUT_REVISED,
+    "/terms": TERMS_REVISED,
+  }
   return [
-    ...["", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/guides", "/about", "/privacy", "/contact"].map(path => ({
+    ...["", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/guides", "/about", "/terms"].map(path => ({
       url: `${SITE_URL}${path || "/"}`,
-      ...(path === "/guides" ? { lastModified: new Date(GUIDES_REVISED) } : {}),
+      ...(staticLastModified[path] ? { lastModified: new Date(staticLastModified[path]) } : {}),
     })),
     ...GUIDES.map(guide => ({ url: `${SITE_URL}/guides/${guide.slug}`, lastModified: new Date(guide.updatedAt) })),
     ...[...conditions.modes, ...conditions.maps].map(entry => ({ url: `${SITE_URL}${entry.path}`, ...(entry.updatedAt ? { lastModified: new Date(entry.updatedAt) } : {}) })),

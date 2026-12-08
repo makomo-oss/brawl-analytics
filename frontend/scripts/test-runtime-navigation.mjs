@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises"
 import { build } from "esbuild"
 
 const output = await build({ entryPoints: ["edge/route-loader.ts"], bundle: true, format: "esm", platform: "node", write: false })
-const { createRouteLoader, isRuntimePath, isRuntimePage } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
-for (const path of ["/", "/player", "/tier", "/brawlers", "/companion", "/guides", "/guides/ranked-ban-pick-basics", "/about", "/privacy", "/contact", "/brawlers/amber", "/maps/beach-ball", "/modes/brawl-ball"]) assert(isRuntimePath(path))
+const { createRouteLoader, isRuntimePath, isRuntimePage, isAdFreePath, shouldUseFullDocumentNavigation } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
+for (const path of ["/", "/player", "/tier", "/brawlers", "/companion", "/guides", "/guides/ranked-ban-pick-basics", "/about", "/privacy", "/contact", "/terms", "/brawlers/amber", "/maps/beach-ball", "/modes/brawl-ball"]) assert(isRuntimePath(path))
 for (const path of ["https://other.example/tier", "/api/private", "/icon.svg", "/data/index.json", "/llms.txt", "/sitemap.xml", "/brawlers/../player", "/brawlers/a/b", "/guides/unknown-slug", "/guides/../about"]) assert(!isRuntimePath(path))
 assert(!isRuntimePage({ kind: "player", path: "/tier" }, "/tier"))
 assert(!isRuntimePage({ kind: "tier", path: "/tier", tierData: {} }, "/tier"))
@@ -20,6 +20,19 @@ assert(isRuntimePage({ kind: "privacy", path: "/privacy" }, "/privacy"))
 assert(!isRuntimePage({ kind: "privacy", path: "/about" }, "/about"))
 assert(isRuntimePage({ kind: "contact", path: "/contact" }, "/contact"))
 assert(!isRuntimePage({ kind: "contact", path: "/about" }, "/about"))
+assert(isRuntimePage({ kind: "terms", path: "/terms" }, "/terms"))
+assert(!isRuntimePage({ kind: "terms", path: "/about" }, "/about"))
+
+// AdSense SPA transition safety: ad-loaded pages must do full document navigation to ad-free or noindex targets.
+for (const path of ["/player", "/player/", "/companion", "/contact", "/privacy", "/terms"]) assert(isAdFreePath(path))
+for (const path of ["/", "/tier", "/brawlers", "/brawlers/amber", "/guides", "/about"]) assert(!isAdFreePath(path))
+assert.equal(shouldUseFullDocumentNavigation(true, "/player"), true)
+assert.equal(shouldUseFullDocumentNavigation(true, "/contact"), true)
+assert.equal(shouldUseFullDocumentNavigation(true, "/terms"), true)
+assert.equal(shouldUseFullDocumentNavigation(true, "/brawlers/low-sample", "<html><head><meta name=\"robots\" content=\"noindex, follow\"></head></html>"), true)
+assert.equal(shouldUseFullDocumentNavigation(true, "/tier", "<html><head><script src=\"https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js\"></script></head></html>"), false)
+assert.equal(shouldUseFullDocumentNavigation(false, "/player"), false)
+assert.equal(shouldUseFullDocumentNavigation(false, "/tier"), false)
 const fixture = JSON.parse(await readFile(".seo-data/brawler-pages.json", "utf8"))
 const categories = JSON.parse(await readFile("out/__companion-snapshots/index.json", "utf8")).categories
 assert(!isRuntimePage({ kind: "companion", path: "/companion" }, "/companion"), "Reject empty tool documents")

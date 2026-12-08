@@ -3,3 +3,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+https://brawl-analytics.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://*.brawl-analytics.pages.dev/*
+  X-Robots-Tag: noindex

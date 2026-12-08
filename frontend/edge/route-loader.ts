@@ -3,8 +3,22 @@ import { isTierListData } from "@/lib/tier-data"
 import { isDraftCategories } from "@/lib/draft-categories"
 import { isGuideSlug } from "@/lib/guides"
 
+export const NON_AD_PATHS = new Set(["/player", "/companion", "/contact", "/privacy", "/terms"])
+
+export function isAdFreePath(path: string): boolean {
+  const clean = path === "/" ? "/" : path.replace(/\/$/, "")
+  return NON_AD_PATHS.has(clean)
+}
+
+export function shouldUseFullDocumentNavigation(currentHasAds: boolean, targetPath: string, targetHtml?: string): boolean {
+  if (!currentHasAds) return false
+  if (isAdFreePath(targetPath)) return true
+  if (typeof targetHtml === "string" && !targetHtml.includes("adsbygoogle.js")) return true
+  return false
+}
+
 export function isRuntimePath(path: string) {
-  if (path === "/" || /^\/(?:player|companion|tier|guides|about|privacy|contact)$/.test(path)) return true
+  if (path === "/" || /^\/(?:player|companion|tier|guides|about|privacy|contact|terms)$/.test(path)) return true
   if (path.startsWith("/guides/")) {
     const slug = path.slice("/guides/".length)
     return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && isGuideSlug(slug)
@@ -20,6 +34,7 @@ export function isRuntimePage(value: unknown, path: string): value is RuntimePag
     case "about": return path === "/about"
     case "privacy": return path === "/privacy"
     case "contact": return path === "/contact"
+    case "terms": return path === "/terms"
     case "guides": return path === "/guides"
     case "guide": return typeof page.slug === "string" && isGuideSlug(page.slug) && path === `/guides/${page.slug}`
     case "companion": return path === "/companion" && isDraftCategories(page.categories)

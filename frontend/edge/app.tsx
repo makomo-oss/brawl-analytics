@@ -14,13 +14,14 @@ import { PlayerFaq, PlayerHeader } from "@/app/player/player-intro"
 import AboutView from "@/app/about/about-view"
 import PrivacyView from "@/app/privacy/privacy-view"
 import ContactView from "@/app/contact/contact-view"
+import TermsView from "@/app/terms/terms-view"
 import GuidesIndexView from "@/app/guides/guides-index-view"
 import GuideDetailView from "@/app/guides/guide-detail-view"
 import { getGuideBySlug } from "@/lib/guides"
 import { SiteFooter } from "@/components/site-footer"
 import DraftCompanionPage from "@/app/companion/companion-view"
 import type { DraftCategories } from "@/lib/draft-categories"
-import { createRouteLoader, isRuntimePath, type RouteDocument } from "./route-loader"
+import { createRouteLoader, isAdFreePath, isRuntimePath, shouldUseFullDocumentNavigation, type RouteDocument } from "./route-loader"
 import { createScrollHistory } from "./scroll-history"
 import { navigationDirection } from "@/lib/arena-navigation-motion"
 import type { BrawlerSnapshot } from "@/lib/brawler-page-data"
@@ -32,7 +33,7 @@ export type OverviewPage = ({ kind: "home"; path: "/" } | { kind: "tier"; path: 
   initialMatchups: InitialMatchups
   catalog?: BrawlerSnapshot["catalog"]
 }
-export type ToolPage = { kind: "player"; path: "/player" } | { kind: "about"; path: "/about" } | { kind: "privacy"; path: "/privacy" } | { kind: "contact"; path: "/contact" } | { kind: "guides"; path: "/guides" } | { kind: "guide"; path: string; slug: string } | { kind: "companion"; path: "/companion"; categories: DraftCategories }
+export type ToolPage = { kind: "player"; path: "/player" } | { kind: "about"; path: "/about" } | { kind: "privacy"; path: "/privacy" } | { kind: "contact"; path: "/contact" } | { kind: "terms"; path: "/terms" } | { kind: "guides"; path: "/guides" } | { kind: "guide"; path: string; slug: string } | { kind: "companion"; path: "/companion"; categories: DraftCategories }
 export type RuntimePage = PublicPage | OverviewPage | ToolPage
 
 function PageView({ page, href }: { page: RuntimePage; href: string }) {
@@ -44,6 +45,7 @@ function PageView({ page, href }: { page: RuntimePage; href: string }) {
   if (page.kind === "about") return <AboutView />
   if (page.kind === "privacy") return <PrivacyView />
   if (page.kind === "contact") return <ContactView />
+  if (page.kind === "terms") return <TermsView />
   if (page.kind === "guides") return <GuidesIndexView />
   if (page.kind === "guide") {
     const guide = getGuideBySlug(page.slug)
@@ -110,11 +112,16 @@ export function App({ page }: { page: RuntimePage }) {
       if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; scrollHistory.recordScroll() })
     }
     const onPageHide = () => scrollHistory.persist()
+    const hasLoadedAds = () => Boolean(document.querySelector('script[src*="adsbygoogle.js"]'))
+    const fullDocumentNavigate = (href: string, mode: "push" | "replace" | "pop") => {
+      if (mode === "pop") location.reload()
+      else if (mode === "replace") location.replace(href)
+      else location.assign(href)
+    }
     const perform = async (href: string, mode: "push" | "replace" | "pop" = "push", scroll = 0) => {
       const url = new URL(href, location.href)
-      if (url.origin !== location.origin || !isRuntimePath(url.pathname)) {
-        if (mode === "replace") location.replace(url.href)
-        else location.assign(url.href)
+      if (url.origin !== location.origin || !isRuntimePath(url.pathname) || shouldUseFullDocumentNavigation(hasLoadedAds(), url.pathname)) {
+        fullDocumentNavigate(url.href, mode)
         return
       }
       const id = ++sequence.current
@@ -130,6 +137,10 @@ export function App({ page }: { page: RuntimePage }) {
         return
       }
       if (id !== sequence.current) return
+      if (shouldUseFullDocumentNavigation(hasLoadedAds(), url.pathname, routeDocument.html)) {
+        fullDocumentNavigate(url.href, mode)
+        return
+      }
       if (mode !== "pop" && !scrollHistory.commit(mode, nextHref)) {
         if (mode === "replace") location.replace(url.href)
         else location.assign(url.href)
@@ -174,6 +185,7 @@ export function App({ page }: { page: RuntimePage }) {
       const link = findLink(event)
       if (!link?.closest(".arena-site-header, .arena-bottom-nav, .arena-tool-card")) return
       const url = new URL(link.href, location.href)
+      if (hasLoadedAds() && isAdFreePath(url.pathname)) return
       if (url.origin === location.origin && primaryPaths.has(url.pathname) && url.pathname !== location.pathname) void loader.load(url.pathname).catch(() => {})
     }
     const onPop = (event: PopStateEvent) => {

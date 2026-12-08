@@ -15,6 +15,11 @@ assert.equal(direction("/player", "/player", "push"), "none", "Query-only update
 assert.equal(direction("/tier", "/brawlers", "push", true), "backward", "Mobile direction follows the bottom bar, whose order differs from desktop")
 assert.equal(direction("/brawlers", "/player", "push", true), "forward")
 assert.equal(direction("/maps/beach-ball", "/brawlers", "pop", true), "backward")
+assert.equal(direction("/companion", "/guides", "push"), "forward")
+assert.equal(direction("/guides", "/tier", "push"), "backward")
+assert.equal(direction("/guides/ranked-ban-pick-basics", "/guides", "push"), "backward")
+assert.equal(direction("/companion", "/guides", "push", true), "forward")
+assert.equal(direction("/guides", "/brawlers", "push", true), "backward")
 
 const old = { x: 20, y: 5, width: 90, height: 42 }
 const next = { x: 180, y: 5, width: 120, height: 42 }

@@ -5,6 +5,7 @@ import { translateMap, translateMode } from "./translations"
 
 export type Cohort = "global" | "gachi"
 const MAIN_MODES = new Set(["soloShowdown", "duoShowdown", "brawlBall", "hotZone", "knockout", "gemGrab", "heist", "bounty"])
+const MIN_PAIR_MATCHES = 15
 export interface CharacterStats {
   score: number; win_rate: number; use_rate: number; total_matches: number
   rank_position?: number; sample_sufficient?: boolean
@@ -77,6 +78,7 @@ export function brawlerPage(snapshot: BrawlerSnapshot, slug: string): BrawlerPag
   if (!entry) return null
   function pairs(rows: Pair[]): PairRow[] {
     return rows.flatMap(row => {
+      if (row.matches < MIN_PAIR_MATCHES) return []
       const target = entries.find(entry => entry.slug === brawlerSlug(row.brawler))
       return target ? [{ name: target.name, slug: target.slug, nameJa: target.nameJa, imageUrl: target.imageUrl, win_rate: row.win_rate, matches: row.matches }] : []
     })
@@ -107,7 +109,7 @@ export function brawlerPage(snapshot: BrawlerSnapshot, slug: string): BrawlerPag
       maps: conditions("maps").filter(row => row.sample_sufficient && row.confidence_interval)
         .sort((a, b) => b.confidence_interval![0] - a.confidence_interval![0] || b.total_matches - a.total_matches).slice(0, 5),
       favorable: pairs(detail?.kamo || []), unfavorable: pairs(detail?.tenteki || []),
-      allies: Object.entries(detail?.synergies || {}).filter(([, row]) => row.lift > 0)
+      allies: Object.entries(detail?.synergies || {}).filter(([, row]) => row.lift > 0 && row.matches >= MIN_PAIR_MATCHES)
         .sort(([, a], [, b]) => b.lift - a.lift || b.matches - a.matches).slice(0, 5)
         .flatMap(([brawler, row]) => pairs([{ brawler, ...row }]).map(pair => ({ ...pair, lift: row.lift }))),
       matchupScope: type === "global" ? "全体Tierの3対3" : "ガチバトル・エリート以上",

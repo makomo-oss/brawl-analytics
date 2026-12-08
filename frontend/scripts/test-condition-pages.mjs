@@ -4,19 +4,27 @@ import { build } from "esbuild"
 import { fileURLToPath } from "node:url"
 
 const conditionBundle = await build({ entryPoints: ["src/lib/condition-pages.ts"], bundle: true, format: "esm", platform: "node", write: false })
-const { conditionIndex, conditionPage, conditionSchema, mapSlug } = await import(`data:text/javascript;base64,${Buffer.from(conditionBundle.outputFiles[0].contents).toString("base64")}`)
+const { conditionIndex, conditionPage, conditionSchema, isEligibleConditionScope, mapSlug } = await import(`data:text/javascript;base64,${Buffer.from(conditionBundle.outputFiles[0].contents).toString("base64")}`)
 const snapshot = JSON.parse(await readFile(".seo-data/brawler-pages.json", "utf8"))
 const index = conditionIndex(snapshot)
 const entries = [...index.modes, ...index.maps]
 assert.equal(index.modes.length, 8)
 assert.equal(new Set(entries.map(row => row.path)).size, entries.length)
 assert.equal(mapSlug("gachi_Belle's Rock"), "belles-rock")
+assert.equal(isEligibleConditionScope(undefined), false)
+assert.equal(isEligibleConditionScope({}), false)
+const makeScopeRows = (count, perCharMatches, isSufficient = true) =>
+  Object.fromEntries(Array.from({ length: count }, (_, i) => [`char${i}`, { score: 55, win_rate: 52, use_rate: 2, total_matches: perCharMatches, sample_sufficient: isSufficient }]))
+assert.equal(isEligibleConditionScope(makeScopeRows(4, 600, true)), false, "Fewer than 5 sufficient brawlers must be ineligible")
+assert.equal(isEligibleConditionScope(makeScopeRows(5, 399, true)), false, "Fewer than 2000 total matches must be ineligible")
+assert.equal(isEligibleConditionScope(makeScopeRows(5, 400, true)), true, "Exactly 5 sufficient brawlers and 2000 matches must be eligible")
+assert.equal(isEligibleConditionScope(makeScopeRows(5, 400, false)), false, "Insufficient rows must not qualify")
 const tiny = structuredClone(snapshot)
 for (const type of ["global", "gachi"]) for (const kind of ["modes", "maps"]) for (const rows of Object.values(tiny.contexts[type][kind])) for (const row of Object.values(rows)) row.sample_sufficient = false
 assert.deepEqual(conditionIndex(tiny), { modes: [], maps: [] })
 for (const entry of entries) {
   const page = conditionPage(snapshot, entry, index)
-  assert(Object.values(page.cohorts).some(cohort => cohort.rows.some(row => row.sample_sufficient)))
+  assert(Object.values(page.cohorts).some(cohort => isEligibleConditionScope(cohort.rows)))
   const schema = conditionSchema(page)
   const visible = page.cohorts.global.rows.length ? page.cohorts.global.rows : page.cohorts.gachi.rows
   assert.deepEqual(schema["@graph"][1].mainEntity.itemListElement.map(row => row.name), visible.map(row => row.nameJa))
@@ -53,12 +61,15 @@ globalThis.fetch = async input => {
     if (inventoryOffline) return new Response("inventory unavailable", { status: 503 })
     const mode_to_maps = Object.fromEntries(index.modes.filter(row => row.ids[type]).map(row => [row.ids[type], []]))
     for (const [id, modes] of Object.entries(snapshot.mapModes[type])) for (const mode of modes) if (mode_to_maps[mode]) mode_to_maps[mode].push(id)
-    ;(mode_to_maps.brawlBall ||= []).push("Future Arena")
+    ;(mode_to_maps.brawlBall ||= []).push("Future Arena", "Low Sample Arena")
     return Response.json({ mode_to_maps })
   }
   if (url.pathname === "/meta/tier-list") {
     const kind = url.searchParams.get("sub_type") === "mode" ? "modes" : "maps", id = url.searchParams.get("id")
-    const characters = id === "Future Arena" ? { amber: { ...snapshot.overview[type].characters.amber, sample_sufficient: sufficient } } : (snapshot.contexts[type][kind][id] || {})
+    const sampleKeys = Object.keys(snapshot.overview[type].characters).slice(0, 5)
+    const futureCharacters = Object.fromEntries(sampleKeys.map(name => [name, { ...snapshot.overview[type].characters[name], total_matches: 500, sample_sufficient: sufficient }]))
+    const lowSampleCharacters = Object.fromEntries(sampleKeys.slice(0, 2).map(name => [name, { ...snapshot.overview[type].characters[name], total_matches: 150, sample_sufficient: true }]))
+    const characters = id === "Future Arena" ? futureCharacters : id === "Low Sample Arena" ? lowSampleCharacters : (snapshot.contexts[type][kind][id] || {})
     return Response.json({ tiers: { A: Object.keys(characters) }, characters, updated_at: "2026-10-05T12:00:00Z", metrics: { analyzed_matches: 1000 } })
   }
   return Response.json({ ...snapshot, details: { global: {}, gachi: {} }, contexts: { global: { modes: {}, maps: {} }, gachi: { modes: {}, maps: {} } } })
@@ -109,6 +120,13 @@ try {
     now += 301_000; await drain()
   }
   assert.match(await (await request("/maps")).text(), /href="\/maps\/future-arena"/)
+  const mapsWithFuture = await (await request("/maps")).text()
+  assert.doesNotMatch(mapsWithFuture, /href="\/maps\/low-sample-arena"/, "Low-sample map must be excluded from /maps directory")
+  await request("/sitemap.xml"); await drain()
+  assert.doesNotMatch(await (await request("/sitemap.xml")).text(), /<loc>[^<]*\/maps\/low-sample-arena<\/loc>/, "Low-sample map must be excluded from sitemap.xml")
+  const lowSampleRes = await request("/maps/low-sample-arena")
+  assert.equal(lowSampleRes.status, 200)
+  assert.match(await lowSampleRes.text(), /name="robots" content="noindex, follow"/, "Low-sample map must emit noindex, follow")
   sufficient = false
   now += 301_000
   for (let attempt = 0; attempt < 40; attempt++) {

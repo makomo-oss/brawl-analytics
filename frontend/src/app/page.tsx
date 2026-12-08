@@ -1,6 +1,13 @@
 import CockpitHomePage from "./home-view"
 import { getInitialTierData } from "@/lib/server-tier-data"
 import { getInitialMatchups } from "@/lib/server-brawler-pages"
+import { pageMetadata, searchCopy } from "@/lib/seo"
+
+export const metadata = pageMetadata(
+  searchCopy.home.title,
+  searchCopy.home.description,
+  "/",
+)
 
 export default async function Page() {
   const initialTierData = await getInitialTierData("gachi")

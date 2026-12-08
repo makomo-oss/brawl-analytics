@@ -60,7 +60,7 @@ function MapPreview({ entry, prioritize = false, compact = false }: { entry: Con
           ) : (
             <MapPin aria-hidden="true" className="w-8 h-8 text-cyan-400/70" />
           )}
-          <span>マップ画像準備中</span>
+          <span>{primaryMode ? translateMode(primaryMode) : entry.label}</span>
         </div>
       )}
     </div>
@@ -154,15 +154,53 @@ export function ConditionDirectoryView({ index, kind }: { index: ConditionIndex;
         </button>
       </div>
     )}
-    {index[kind].length > 0 && <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground pt-1">{index[kind].length}{kind === "modes" ? "モード" : "マップ（ステージ）"}ごとに、全体とガチバトル（エリート以上）のキャラ別勝率・使用率ランキングを掲載しています。</p>}
+    {index[kind].length > 0 && (
+      <section aria-labelledby="condition-directory-guide-title" className={`${card} space-y-2.5`}>
+        <h2 id="condition-directory-guide-title" className="font-bold text-base sm:text-lg text-zinc-100">
+          {kind === "modes" ? "モード別キャラランキングの見方と活用法" : "マップ別キャラランキングの読み方と選び方"}
+        </h2>
+        {kind === "modes" ? (
+          <>
+            <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+              ブロスタではエメラルドハントやブロストライカー、ノックアウト、賞金稼ぎ、強奪、ホットゾーンなど、モードごとの勝利条件によって強いキャラの役割が大きく変わります。現在集計中の{index.modes.length}モードそれぞれについて、全体とガチバトル（エリート以上）のキャラ別勝率・使用率ランキングを掲載しています。
+            </p>
+            <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+              キャラを選ぶ際は勝率だけでなく使用率と集計件数をあわせて確認するのがポイントです。高勝率でも使用率が低いキャラは特定マップ向けの場合が多く、使用率と勝率の両方が安定しているキャラほど幅広い編成で信頼できます。まずは挑戦したいモードを開き、上位キャラの傾向と各マップの相性を確認してみてください。
+            </p>
+            <nav aria-label="モード攻略ガイド" className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs sm:text-sm font-bold text-primary">
+              <Link prefetch={false} href="/guides/mode-strategy-gem-grab-brawl-ball" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">エメハン・サッカー立ち回り</Link>
+              <Link prefetch={false} href="/guides/mode-strategy-bounty-knockout-heist" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">賞金稼ぎ・KO・強奪の攻略</Link>
+              <Link prefetch={false} href="/guides" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">攻略ガイド一覧</Link>
+            </nav>
+          </>
+        ) : (
+          <>
+            <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+              同じモードでも、壁の配置・草むらの長さ・中央の開け具合によって有利な射程やロールは大きく変わります。掲載中の{index.maps.length}マップ（ステージ）ごとに、全体とガチバトル（エリート以上）のキャラ別勝率・使用率を集計しているため、上部のモードフィルターから目的のマップを素早く絞り込めます。
+            </p>
+            <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+              壁が多いマップではスロワーや近距離アタッカーが動きやすく、開けたマップでは長射程キャラが主導権を握りやすくなります。各マップページではおすすめTOP3や環境サマリーに加え、そのままガチバトルのBAN・ピック支援へ移動できるため、試合前の編成確認にも活用できます。
+            </p>
+            <nav aria-label="マップ・ドラフト攻略ガイド" className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs sm:text-sm font-bold text-primary">
+              <Link prefetch={false} href="/guides/ranked-ban-pick-basics" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">ガチバトルBAN・ピック基本戦略</Link>
+              <Link prefetch={false} href="/guides/how-to-read-tier-and-winrate" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">勝率・Tier表の正しい読み方</Link>
+              <Link prefetch={false} href="/guides" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">攻略ガイド一覧</Link>
+            </nav>
+          </>
+        )}
+      </section>
+    )}
   </div>
 }
 
 export function ConditionDetailView({ data }: { data: ConditionPageData }) {
   useMapCatalog()
   const defaultCohort = defaultConditionCohort(data)
+  const availableCohorts = (["global", "gachi"] as const).filter(type => data.cohorts[type].rows.length > 0)
+  const visibleCohorts: readonly Cohort[] = availableCohorts.length > 0 ? availableCohorts : [defaultCohort]
   const [selection, setSelection] = useState<{ path: string; cohort: Cohort } | null>(null)
-  const selected: Cohort = selection && selection.path === data.entry.path ? selection.cohort : defaultCohort
+  const rawSelected: Cohort = selection && selection.path === data.entry.path ? selection.cohort : defaultCohort
+  const selected: Cohort = visibleCohorts.includes(rawSelected) ? rawSelected : visibleCohorts[0]
   const setSelected = (cohort: Cohort) => setSelection({ path: data.entry.path, cohort })
   const hasMapPreview = data.entry.kind === "maps" && Boolean(getMapImageUrl(entryMapName(data.entry)))
   const summary = conditionSummary(data)
@@ -222,13 +260,15 @@ export function ConditionDetailView({ data }: { data: ConditionPageData }) {
         </ol>
       </section>
     )}
-    <div role="tablist" aria-label="集計対象" className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 border border-border/50 p-1.5">
-      {(["global", "gachi"] as const).map(type => <button key={type} type="button" role="tab" id={`${type}-tab`} aria-selected={selected === type} aria-controls={`${type}-panel`} tabIndex={selected === type ? 0 : -1} onClick={() => setSelected(type)}
-        onKeyDown={event => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const next = event.key === "Home" ? "global" : event.key === "End" ? "gachi" : selected === "global" ? "gachi" : "global"; setSelected(next); document.getElementById(`${next}-tab`)?.focus() }}
-        className={`min-h-11 rounded-lg px-2 py-2.5 text-sm font-bold leading-snug transition-colors ${selected === type ? "bg-secondary/60 text-foreground" : "text-muted-foreground hover:bg-secondary/30"}`}>{type === "global" ? "全体" : "ガチバトル（エリート以上）"}</button>)}
-    </div>
-    {(["global", "gachi"] as const).map(type => <section key={type} role="tabpanel" id={`${type}-panel`} aria-labelledby={`${type}-tab`} hidden={selected !== type} className={card}>
-      <h2 className="flex items-center gap-2 font-bold text-lg"><Trophy aria-hidden="true" className="w-5 h-5 text-yellow-500" />最強キャラ・勝率</h2>
+    {visibleCohorts.length > 1 && (
+      <div role="tablist" aria-label="集計対象" className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 border border-border/50 p-1.5">
+        {visibleCohorts.map(type => <button key={type} type="button" role="tab" id={`${type}-tab`} aria-selected={selected === type} aria-controls={`${type}-panel`} tabIndex={selected === type ? 0 : -1} onClick={() => setSelected(type)}
+          onKeyDown={event => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const next = event.key === "Home" ? "global" : event.key === "End" ? "gachi" : selected === "global" ? "gachi" : "global"; setSelected(next); document.getElementById(`${next}-tab`)?.focus() }}
+          className={`min-h-11 rounded-lg px-2 py-2.5 text-sm font-bold leading-snug transition-colors ${selected === type ? "bg-secondary/60 text-foreground" : "text-muted-foreground hover:bg-secondary/30"}`}>{type === "global" ? "全体" : "ガチバトル（エリート以上）"}</button>)}
+      </div>
+    )}
+    {visibleCohorts.map(type => <section key={type} role={visibleCohorts.length > 1 ? "tabpanel" : undefined} id={`${type}-panel`} aria-labelledby={visibleCohorts.length > 1 ? `${type}-tab` : `${type}-panel-title`} hidden={visibleCohorts.length > 1 && selected !== type} className={card}>
+      <h2 id={visibleCohorts.length === 1 ? `${type}-panel-title` : undefined} className="flex items-center gap-2 font-bold text-lg"><Trophy aria-hidden="true" className="w-5 h-5 text-yellow-500" />最強キャラ・勝率{visibleCohorts.length === 1 ? `（${type === "global" ? "全体" : "ガチバトル・エリート以上"}）` : ""}</h2>
       {data.cohorts[type].updatedAt && <p className="text-xs text-muted-foreground mt-2">最終更新：<time dateTime={data.cohorts[type].updatedAt!}>{new Date(data.cohorts[type].updatedAt!).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）</time></p>}
       {data.cohorts[type].rows.length ? <div tabIndex={0} role="region" aria-label={`${data.entry.label}の最強キャラ・勝率ランキング`} className="arena-table-wrap is-sticky-brawler arena-hscroll-fade mt-3"><table className="w-full text-sm"><thead><tr className="text-xs text-muted-foreground border-b border-border/50">
         {["順位", "キャラ", "勝率", "使用率", "集計件数"].map((name, i) => <th key={name} scope="col" className={`py-3 px-2 font-medium whitespace-nowrap ${i < 2 ? "text-left" : "text-right"}`}>{name}</th>)}

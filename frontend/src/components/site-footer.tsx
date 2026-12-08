@@ -1,5 +1,6 @@
 import Link from "@/components/document-link"
-import { FAN_CONTENT_NOTICE, SITE_SECTIONS } from "@/lib/site-sections"
+import { FanContentNotice } from "@/components/fan-content-notice"
+import { SITE_SECTIONS } from "@/lib/site-sections"
 
 // Rendered at the end of <main>, so main's existing bottom padding still
 // clears the mobile bottom navigation. Reuses the home footer styling.
@@ -10,6 +11,6 @@ export function SiteFooter() {
       {SITE_SECTIONS.map(section => <li key={section.path}><Link prefetch={false} href={section.path} className="inline-flex items-center min-h-10 sm:min-h-0 py-1 text-muted-foreground hover:text-primary">{section.label}</Link></li>)}
     </ul></nav>
     <p>非公式ファンツール · データ：Brawl Stars公式API · 画像：Brawlify</p>
-    <p className="break-words">{FAN_CONTENT_NOTICE}</p>
+    <p className="break-words"><FanContentNotice /></p>
   </footer>
 }

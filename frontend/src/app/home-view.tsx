@@ -531,20 +531,18 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                     </Badge>
                   </div>
 
-                  <div className="arena-meta-portrait">
-                    {info.imageUrl ? (
+                  <div className="arena-meta-portrait relative flex items-center justify-center">
+                    <User aria-hidden="true" className="w-8 h-8 text-primary/40" />
+                    {info.imageUrl && (
                       <img loading="lazy" decoding="async"
                         src={info.imageUrl}
                         alt={info.nameJa}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover absolute inset-0 z-10"
                         onError={(e) => {
-                          e.currentTarget.src = "https://cdn.brawlify.com/brawler/shelly.png";
+                          e.currentTarget.style.display = "none";
+                          e.currentTarget.onerror = null;
                         }}
                       />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <User className="w-8 h-8 text-primary/40" />
-                      </div>
                     )}
                   </div>
 

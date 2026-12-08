@@ -24,6 +24,24 @@ export interface ConditionPageData {
 }
 export { normalizeDate }
 
+export const MIN_CONDITION_MATCHES = 2000
+export const MIN_CONDITION_SUFFICIENT_CHARS = 5
+
+export function isEligibleConditionScope(
+  rows: Record<string, CharacterStats> | readonly CharacterStats[] | undefined,
+): boolean {
+  if (!rows) return false
+  const list = Array.isArray(rows) ? rows : Object.values(rows)
+  let totalMatches = 0
+  let sufficientChars = 0
+  for (const row of list) {
+    if (!row || !Number.isFinite(row.total_matches) || row.total_matches <= 0) continue
+    totalMatches += row.total_matches
+    if (row.sample_sufficient === true) sufficientChars += 1
+  }
+  return totalMatches >= MIN_CONDITION_MATCHES && sufficientChars >= MIN_CONDITION_SUFFICIENT_CHARS
+}
+
 // One canonical URL combines the two cohorts. No rank/filter URL combinations.
 export function conditionIndex(snapshot: BrawlerSnapshot): ConditionIndex {
   const result: ConditionIndex = { modes: [], maps: [] }
@@ -47,7 +65,7 @@ export function conditionIndex(snapshot: BrawlerSnapshot): ConditionIndex {
     }
     result[kind] = [...entries.values()].filter(entry => (["global", "gachi"] as const).some(type => {
       const id = entry.ids[type]
-      return id && Object.values(snapshot.contexts[type][kind][id]).some(row => row.sample_sufficient && row.total_matches > 0)
+      return Boolean(id && isEligibleConditionScope(snapshot.contexts[type][kind][id]))
     })).sort((a, b) => a.label.localeCompare(b.label, "ja"))
   }
   return result

@@ -1,3 +1,4 @@
+import Link from "@/components/document-link"
 import { FaqSection } from "@/components/faq-section"
 import { PLAYER_FAQ } from "@/lib/faq"
 
@@ -26,6 +27,13 @@ export function PlayerFaq() {
         <li><strong className="text-zinc-200">基本戦績・試合履歴を確認</strong>：現在／最高トロフィー、ガチバトルの現在／最高ランク、直近バトル履歴を一覧表示します。</li>
         <li><strong className="text-zinc-200">勝率・期間別データを分析</strong>：同期した戦績から直近7・30・60日のキャラ別・モード別・マップ別勝率と全体平均差を比較でき、自動同期にも対応しています。</li>
       </ol>
+      <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+        直近の数試合だけで判断せず、30日単位のモード別・キャラ別勝率から「安定して勝てている得意枠」と「負けやすいマップ」を切り分けると、ガチバトルのピック精度が着実に上がります。
+      </p>
+      <nav aria-label="戦績活用ガイド" className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs sm:text-sm font-bold text-primary">
+        <Link prefetch={false} href="/guides/player-stats-improvement-loop" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">戦績データを使った上達手順を見る</Link>
+        <Link prefetch={false} href="/guides" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">攻略ガイド一覧</Link>
+      </nav>
     </section>
     <FaqSection id="faq-player" items={PLAYER_FAQ} />
   </div>

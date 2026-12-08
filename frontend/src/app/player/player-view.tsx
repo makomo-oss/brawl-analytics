@@ -797,7 +797,6 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">{clubData.name}</h2>
                   <Badge variant="outline" className="font-mono text-xs tabular-nums border-white/20 text-[#ffe359]">#{clubData.club_tag}</Badge>
                 </div>
-                <p className="text-sm text-[#b6c5e2] mt-1.5 max-w-2xl">{clubData.description || "説明なし"}</p>
               </div>
             </div>
 
@@ -1401,14 +1400,17 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                       <div className="arena-roster-card tabular-nums">
                         <div className="flex items-center gap-3">
                           <div className="relative shrink-0">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={`https://cdn.brawlify.com/brawlers/borders/${brawler.id}.png`}
-                              alt={brawler.name}
-                              className="w-12 h-12 rounded-xl border border-white/20 bg-[#090e1d]/70 object-cover"
-                              onError={(e) => { e.currentTarget.src = "https://cdn.brawlify.com/brawler/shelly.png"; }}
-                            />
-                            <span className="absolute -bottom-1 -right-1 bg-[#ffce00] text-[#0f1526] text-[10px] font-black px-1.5 py-0.5 rounded leading-none border border-[#090e1d]">
+                            <div className="relative w-12 h-12 rounded-xl border border-white/20 bg-[#090e1d]/70 overflow-hidden flex items-center justify-center">
+                              <User aria-hidden="true" className="w-6 h-6 text-primary/40" />
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={`https://cdn.brawlify.com/brawlers/borders/${brawler.id}.png`}
+                                alt={brawler.name}
+                                className="w-full h-full object-cover absolute inset-0 z-10"
+                                onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.onerror = null; }}
+                              />
+                            </div>
+                            <span className="absolute -bottom-1 -right-1 z-20 bg-[#ffce00] text-[#0f1526] text-[10px] font-black px-1.5 py-0.5 rounded leading-none border border-[#090e1d]">
                               {power}
                             </span>
                           </div>

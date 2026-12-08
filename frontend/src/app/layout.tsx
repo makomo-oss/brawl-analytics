@@ -43,16 +43,13 @@ export const metadata: Metadata = {
     "Brawl Stars stats",
   ],
   applicationName: "ブロラボ",
-  authors: [{ name: "ブロラボ開発チーム" }],
+  authors: [{ name: "ブロラボ運営チーム" }],
   creator: "ブロラボ",
   publisher: "ブロラボ",
   category: "games",
 
   // ─── 正規 URL ───
   metadataBase: new URL(SITE_URL),
-  alternates: {
-    canonical: "/",
-  },
 
   // ─── ロボット制御 ───
   robots: {
@@ -65,32 +62,6 @@ export const metadata: Metadata = {
       "max-image-preview": "large",
       "max-snippet": -1,
     },
-  },
-
-  // ─── Open Graph (Facebook, Discord, LINE 等) ───
-  openGraph: {
-    type: "website",
-    locale: "ja_JP",
-    url: SITE_URL,
-    siteName: "ブロラボ",
-    title: `${searchCopy.home.title} | ブロラボ`,
-    description: searchCopy.home.description,
-    images: [
-      {
-        url: "/icon-512.png",
-        width: 512,
-        height: 512,
-        alt: "ブロラボ - ブロスタ分析ツール",
-      },
-    ],
-  },
-
-  // ─── Twitter Card ───
-  twitter: {
-    card: "summary",
-    title: `${searchCopy.home.title} | ブロラボ`,
-    description: searchCopy.home.description,
-    images: ["/icon-512.png"],
   },
 
   // ─── アイコン ───
@@ -137,11 +108,6 @@ export default function RootLayout({
     <html lang="ja" className="dark">
       <head>
         <meta name="google-adsense-account" content="ca-pub-3162408161627830" />
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3162408161627830"
-          crossOrigin="anonymous"
-        />
         <link rel="alternate" type="text/plain" title="LLMs.txt" href="/llms.txt" />
         <link rel="describedby" type="application/json" href="/data/index.json" />
         <link rel="describedby" type="application/ld+json" href="/data/catalog.jsonld" />

@@ -788,6 +788,13 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
             <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3"><strong className="block text-zinc-200 mb-0.5">3. 対面カウンター相性</strong>すでに確定した敵ピックに対する有利度を計算</li>
             <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3"><strong className="block text-zinc-200 mb-0.5">4. 味方シナジー</strong>味方ピックと組んだときの勝率上昇幅を加算</li>
           </ul>
+          <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+            先出しでは明確な弱点が少ない汎用キャラを軸にし、後出しやラストピックで相手編成の穴を突くカウンターを合わせるとドラフト全体の勝率が安定します。
+          </p>
+          <nav aria-label="ドラフト攻略ガイド" className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs sm:text-sm font-bold text-primary">
+            <Link prefetch={false} href="/guides/ranked-ban-pick-basics" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">ガチバトルBAN・ピック基本戦略を読む</Link>
+            <Link prefetch={false} href="/guides" className="inline-flex items-center min-h-9 sm:min-h-0 py-1 hover:underline">攻略ガイド一覧</Link>
+          </nav>
         </section>
         <FaqSection id="faq-companion" items={COMPANION_FAQ} />
       </div>
@@ -1206,10 +1213,10 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                                   src={info.imageUrl}
                                   alt={info.nameJa}
                                   className="object-cover w-full h-full rounded-sm absolute inset-0 z-10"
-                                  onError={(e) => { e.currentTarget.src = 'https://cdn.brawlify.com/brawler/shelly.png'; }}
+                                  onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.onerror = null; }}
                                 />
                               )}
-                              <User className="w-4 h-4 text-primary/40" />
+                              <User aria-hidden="true" className="w-4 h-4 text-primary/40" />
                             </div>
                             <span className="text-[10px] font-medium truncate w-full text-center group-hover:text-primary transition-colors">
                               {info.nameJa}

@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Home, MessageSquarePlus, Swords, Trophy, Users } from "lucide-react";
+import { BarChart3, BookOpen, Home, MessageSquarePlus, Swords, Trophy, Users } from "lucide-react";
 import Link from "@/components/document-link";
 import { BrawlerDirectoryLink } from "@/components/brawler-directory-link";
 import { BurolaboIcon } from "@/components/brand-icon";
@@ -9,10 +9,11 @@ import { CONTACT_FROM_STORAGE_KEY } from "@/lib/contact";
 
 const destinations = [
   { href: "/", label: "ホーム", icon: Home },
-  { href: "/player", label: "ダッシュボード", icon: BarChart3 },
+  { href: "/player", label: "戦績検索", icon: BarChart3 },
   { href: "/tier", label: "Tier表", icon: Trophy },
   { href: "/brawlers", label: "キャラ一覧", icon: Users },
   { href: "/companion", label: "ピック支援", icon: Swords },
+  { href: "/guides", label: "攻略ガイド", icon: BookOpen },
 ];
 
 function normalizePathname(pathname: string) {
@@ -82,7 +83,7 @@ export function ArenaNavigation({ pathname, visible }: { pathname: string; visib
     </header>
     <nav ref={mobile.navigation} className={`arena-bottom-nav${visible ? "" : " is-hidden"}`} aria-label="モバイルナビゲーション">
       <span ref={mobile.indicator} className="arena-nav-indicator arena-mobile-indicator" aria-hidden="true" />
-      {[destinations[3], destinations[1], destinations[2], destinations[4]].map(item =>
+      {[destinations[3], destinations[1], destinations[2], destinations[4], destinations[5]].map(item =>
         <Destination key={item.href} item={item} pathname={pathname} mobile />)}
     </nav>
   </>;

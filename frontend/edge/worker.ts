@@ -9,7 +9,7 @@ import { dataResponse } from "./public-data"
 import { isDraftCategories } from "@/lib/draft-categories"
 import { llmsFullTxt, llmsTxt } from "@/lib/llms-txt"
 import { ABOUT_REVISED } from "@/lib/about"
-import { PRIVACY_REVISED } from "@/lib/privacy"
+import { TERMS_REVISED } from "@/lib/terms"
 import { GUIDES, GUIDES_REVISED, isGuideSlug } from "@/lib/guides"
 import { normalizeDate } from "@/lib/dates"
 import { applyBrawlerCatalog } from "@/lib/use-brawler-catalog"
@@ -33,11 +33,35 @@ function textBody(path: string, index: BrawlerSnapshot, conditions: ConditionInd
 const FRESH_SECONDS = 300
 const STALE_SECONDS = 86400
 const MAP_CATEGORIES_TTL_MS = 30_000
+const PAGES_APEX_HOST = "brawl-analytics.pages.dev"
+const PAGES_PREVIEW_SUFFIX = `.${PAGES_APEX_HOST}`
+const LEGACY_REDIRECTS: Record<string, string> = {
+  "/tier-list": "/tier",
+  "/tier-list/": "/tier",
+  "/dashboard": "/",
+  "/dashboard/": "/",
+  "/ai-coach": "/companion",
+  "/ai-coach/": "/companion",
+  "/guide": "/",
+  "/guide/": "/",
+  "/guide.html": "/",
+}
 const inFlightInputs = new Map<string, Promise<BrawlerSnapshot>>()
 const inFlightMapCategories = new Map<string, Promise<{ type: "global" | "gachi"; maps: { mode: string; id: string }[] }[]>>()
 
+class ApiHttpError extends Error {
+  status: number
+  constructor(status: number) {
+    super(`Statistics API returned ${status}`)
+    this.status = status
+  }
+}
+
 async function readJson(response: Response): Promise<unknown> {
-  if (!response.ok || !response.body) throw new Error(`Statistics API returned ${response.status}`)
+  if (!response.ok || !response.body) {
+    await response.body?.cancel()
+    throw new ApiHttpError(response.status)
+  }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let text = "", bytes = 0
@@ -74,7 +98,7 @@ async function api(env: Env, path: string, signal = AbortSignal.timeout(45_000))
       }
       return await readJson(response)
     } catch (error) {
-      if (attempt === 1 || signal.aborted) throw error
+      if (attempt === 1 || signal.aborted || (error instanceof ApiHttpError && error.status === 404)) throw error
       await new Promise(resolve => setTimeout(resolve, 250))
     }
   }
@@ -105,12 +129,27 @@ async function inputs(env: Env, signal: AbortSignal): Promise<BrawlerSnapshot> {
   const existing = inFlightInputs.get(key)
   if (existing) return cloneSnapshotForManifest(await existing)
   const task = (async () => {
-    const [index, catalog] = await Promise.all([api(env, "/meta/brawler-pages", signal), api(env, "/meta/brawlers", signal)])
-    validateSnapshot(index)
-    const rows = catalog && typeof catalog === "object" && "brawlers" in catalog ? catalog.brawlers : null
-    if (!Array.isArray(rows) || rows.some(row => !row || typeof row.name !== "string" || typeof row.nameJa !== "string" || typeof row.imageUrl !== "string")) throw new Error("Invalid character catalog")
-    index.catalog = rows
-    return index
+    const cache = await caches.open("brawler-pages")
+    const cacheKey = new Request(`${SITE_URL}/__inputs-cache/${runtimeVersion}`)
+    try {
+      const [index, catalog] = await Promise.all([api(env, "/meta/brawler-pages", signal), api(env, "/meta/brawlers", signal)])
+      validateSnapshot(index)
+      const rows = catalog && typeof catalog === "object" && "brawlers" in catalog ? catalog.brawlers : null
+      if (!Array.isArray(rows) || rows.some(row => !row || typeof row.name !== "string" || typeof row.nameJa !== "string" || typeof row.imageUrl !== "string")) throw new Error("Invalid character catalog")
+      index.catalog = rows
+      await cache.put(cacheKey, Response.json(index, {
+        headers: { "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": String(Date.now()) },
+      })).catch(() => {})
+      return index
+    } catch (error) {
+      const cached = await cache.match(cacheKey)
+      if (cached && Date.now() - Number(cached.headers.get("X-Brawler-Generated")) < FRESH_SECONDS * 1000) {
+        const fallback = await readJson(cached)
+        validateSnapshot(fallback)
+        if (Array.isArray(fallback.catalog)) return fallback
+      }
+      throw error
+    }
   })()
   inFlightInputs.set(key, task)
   try {
@@ -187,10 +226,21 @@ async function conditionManifest(
           const row = rows.shift()!
           const data = await api(env, `/meta/tier-list?type=${row.type}&rank_tier=all&sub_type=${row.kind === "modes" ? "mode" : "map"}&id=${encodeURIComponent(row.id)}&include_details=false`, signal)
           if (!isTierListData(data) || Object.values(data.characters).some(stats => !Number.isFinite(stats.total_matches) || stats.total_matches < 0 || typeof stats.sample_sufficient !== "boolean")) throw new Error("Invalid condition inventory statistics")
-          // Eligibility needs only one positive, preferably sufficient, real row.
-          const positive = Object.entries(data.characters).filter(([, stats]) => stats.total_matches > 0)
-          const selected = positive.find(([, stats]) => stats.sample_sufficient) || positive[0]
-          scopes.push({ ...row, characters: selected ? { [selected[0]]: selected[1] as CharacterStats } : {}, updatedAt: data.updated_at })
+          // Retain compact positive rows so conditionIndex / isEligibleConditionScope
+          // can evaluate total matches and sufficient character count accurately.
+          const characters: Record<string, CharacterStats> = {}
+          for (const [name, stats] of Object.entries(data.characters)) {
+            if (stats.total_matches > 0) {
+              characters[name] = {
+                score: stats.score,
+                win_rate: stats.win_rate,
+                use_rate: stats.use_rate,
+                total_matches: stats.total_matches,
+                sample_sufficient: stats.sample_sufficient === true,
+              }
+            }
+          }
+          scopes.push({ ...row, characters, updatedAt: data.updated_at })
         }
       }
       await Promise.all([consume(), consume()])
@@ -293,7 +343,7 @@ async function liveCondition(
 }
 
 function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], maps: [] }) {
-  const paths = ["/", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/guides", "/about", "/privacy", "/contact"]
+  const paths = ["/", "/tier", "/player", "/companion", "/brawlers", "/modes", "/maps", "/guides", "/about", "/terms"]
   const entries = brawlerEntries(index).filter(entry => Object.values(index.overview).some(data => data.characters[entry.name]?.sample_sufficient))
   const dates = Object.values(index.overview).flatMap(data => {
     const raw = data.updated_at
@@ -304,36 +354,68 @@ function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], m
   const conditionUrls = [...conditions.modes, ...conditions.maps].map(entry => `<url><loc>${SITE_URL}${escapeHtml(entry.path)}</loc>${entry.updatedAt ? `<lastmod>${escapeHtml(entry.updatedAt)}</lastmod>` : ""}</url>`).join("")
   const guideUrls = GUIDES.map(guide => `<url><loc>${SITE_URL}/guides/${escapeHtml(guide.slug)}</loc><lastmod>${escapeHtml(guide.updatedAt)}</lastmod></url>`).join("")
   const cohortDate = (type: "global" | "gachi") => normalizeDate(index.overview[type].updated_at)
-  const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/guides": GUIDES_REVISED, "/about": ABOUT_REVISED, "/privacy": PRIVACY_REVISED }
+  const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/guides": GUIDES_REVISED, "/about": ABOUT_REVISED, "/terms": TERMS_REVISED }
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${SITE_URL}${path}</loc>${lastmod[path] ? `<lastmod>${lastmod[path]}</lastmod>` : ""}</url>`).join("")}${guideUrls}${conditionUrls}${entries.map(entry => `<url><loc>${SITE_URL}/brawlers/${escapeHtml(entry.slug)}</loc>${dates[0] ? `<lastmod>${dates[0]}</lastmod>` : ""}</url>`).join("")}</urlset>`
 }
 
-const worker = {
-  async fetch(request: Request, env, ctx): Promise<Response> {
-    const url = new URL(request.url)
-    if (url.pathname === "/api/contact") return handleContactRequest(request, env as ContactEnv)
-    if (url.pathname.startsWith("/data/")) return dataResponse(request, source => worker.fetch(source, env, ctx))
-    const isCondition = /^\/(?:modes|maps)(?:\/|$)/.test(url.pathname)
-    const isOverview = url.pathname === "/" || /^\/tier\/?$/.test(url.pathname)
-    const isTool = /^\/(?:player|about|privacy|contact)\/?$/.test(url.pathname)
-    const isGuideRoute = url.pathname === "/guides" || url.pathname.startsWith("/guides/")
-    const isCompanion = /^\/companion\/?$/.test(url.pathname)
-    const isDynamic = isTool || isGuideRoute || isCompanion || isOverview || isCondition || url.pathname === "/brawlers" || url.pathname.startsWith("/brawlers/") || !!TEXT_TYPES[url.pathname]
-    if (!isDynamic) return env.ASSETS.fetch(request)
-    if (!["GET", "HEAD"].includes(request.method)) return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } })
-    const path = url.pathname === "/" ? "/" : url.pathname.replace(/\/$/, "")
-    if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 308)
+async function handleRoute(
+  request: Request,
+  url: URL,
+  env: Parameters<PagesFunction<Env>>[0]["env"],
+  ctx: ExecutionContext,
+): Promise<Response> {
+    const hasQuery = url.search.length > 0
+    const withQueryRobots = (headers: Record<string, string>) =>
+      hasQuery && !("X-Robots-Tag" in headers) ? { ...headers, "X-Robots-Tag": "noindex, follow" } : headers
     const notFoundResponse = () => new Response(request.method === "HEAD" ? null : renderNotFound(), {
       status: 404,
       headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, follow" },
     })
+    if (request.method === "GET" || request.method === "HEAD") {
+      const legacyTarget = LEGACY_REDIRECTS[url.pathname]
+      if (legacyTarget) {
+        return new Response(null, {
+          status: 301,
+          headers: { ...SECURITY_HEADERS, Location: `${url.origin}${legacyTarget}${url.search}`, "Cache-Control": "public, max-age=3600" },
+        })
+      }
+      const legacyPlayerMatch = url.pathname.match(/^\/player\/([^/]+)\/?$/)
+      if (legacyPlayerMatch) {
+        let rawTag = legacyPlayerMatch[1]
+        try { rawTag = decodeURIComponent(rawTag) } catch { /* preserve raw segment if malformed */ }
+        return new Response(null, {
+          status: 301,
+          headers: { ...SECURITY_HEADERS, Location: `${url.origin}/player?tag=${encodeURIComponent(rawTag)}`, "Cache-Control": "public, max-age=3600" },
+        })
+      }
+    }
+    if (url.pathname.startsWith("/data/")) return dataResponse(request, source => worker.fetch(source, env, ctx))
+    const isCondition = /^\/(?:modes|maps)(?:\/|$)/.test(url.pathname)
+    const isOverview = url.pathname === "/" || /^\/tier\/?$/.test(url.pathname)
+    const isTool = /^\/(?:player|about|privacy|contact|terms)\/?$/.test(url.pathname)
+    const isGuideRoute = url.pathname === "/guides" || url.pathname.startsWith("/guides/")
+    const isCompanion = /^\/companion\/?$/.test(url.pathname)
+    const isDynamic = isTool || isGuideRoute || isCompanion || isOverview || isCondition || url.pathname === "/brawlers" || url.pathname.startsWith("/brawlers/") || !!TEXT_TYPES[url.pathname]
+    if (!isDynamic) {
+      if (url.pathname === "/404.html" || url.pathname === "/_not-found" || url.pathname === "/_not-found.html") return notFoundResponse()
+      const asset = await env.ASSETS.fetch(request)
+      if (asset.status === 404) {
+        await asset.body?.cancel()
+        return notFoundResponse()
+      }
+      return asset
+    }
+    if (!["GET", "HEAD"].includes(request.method)) return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } })
+    const path = url.pathname === "/" ? "/" : url.pathname.replace(/\/$/, "")
+    if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 308)
     if (isTool) {
       // Tool documents contain no player data or query values. Reuse the same
       // shell as public pages so every entry URL can navigate without reloads.
       const document = await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path}.document`))
+      const headers = withQueryRobots({ ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" })
       if (request.method === "HEAD") {
         await document.body?.cancel()
-        return new Response(null, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+        return new Response(null, { headers })
       }
       if (!document.ok) await document.body?.cancel()
       const body = document.ok
@@ -345,9 +427,11 @@ const worker = {
                 ? { kind: "privacy", path: "/privacy" }
                 : path === "/contact"
                   ? { kind: "contact", path: "/contact" }
-                  : { kind: "player", path: "/player" },
+                  : path === "/terms"
+                    ? { kind: "terms", path: "/terms" }
+                    : { kind: "player", path: "/player" },
           )
-      return new Response(body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+      return new Response(body, { headers })
     }
     if (isGuideRoute) {
       if (path !== "/guides") {
@@ -355,9 +439,10 @@ const worker = {
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !isGuideSlug(slug)) return notFoundResponse()
       }
       const document = await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path}.document`))
+      const headers = withQueryRobots({ ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" })
       if (request.method === "HEAD") {
         await document.body?.cancel()
-        return new Response(null, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+        return new Response(null, { headers })
       }
       if (!document.ok) await document.body?.cancel()
       const body = document.ok
@@ -365,7 +450,7 @@ const worker = {
         : path === "/guides"
           ? renderPage({ kind: "guides", path: "/guides" })
           : renderPage({ kind: "guide", path, slug: path.slice("/guides/".length) })
-      return new Response(body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } })
+      return new Response(body, { headers })
     }
     if (!/^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(path) && !TEXT_TYPES[path] && !isOverview && !isCompanion) return notFoundResponse()
     const key = new Request(`${url.origin}/__brawler-cache/${runtimeVersion}${path}`)
@@ -377,6 +462,7 @@ const worker = {
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
         if (!headers.has(k)) headers.set(k, v)
       }
+      if (hasQuery && !headers.has("X-Robots-Tag")) headers.set("X-Robots-Tag", "noindex, follow")
       headers.set("Cache-Control", "public, max-age=0, must-revalidate")
       if (request.method === "HEAD") {
         void response.body?.cancel()
@@ -418,11 +504,17 @@ const worker = {
             // Never cache a missing URL: a newly observed character can appear immediately.
             return notFoundResponse()
           }
-          const snapshot = await api(env, `/meta/brawler-pages/${encodeURIComponent(entry.name)}`, signal)
+          let snapshot: BrawlerSnapshot
+          try {
+            snapshot = await api(env, `/meta/brawler-pages/${encodeURIComponent(entry.name)}`, signal) as BrawlerSnapshot
+          } catch (error) {
+            if (error instanceof ApiHttpError && error.status === 404) return notFoundResponse()
+            throw error
+          }
           validateSnapshot(snapshot)
           snapshot.catalog = index.catalog
           const data = brawlerPage(snapshot, entry.slug)
-          if (!data) throw new Error("Character disappeared from statistics")
+          if (!data) return notFoundResponse()
           body = renderPage({ kind: "detail", path, data })
         }
       }
@@ -498,6 +590,30 @@ const worker = {
       if (cached) return serve(cached)
       return new Response("集計データを取得できませんでした。時間をおいて再度お試しください。", { status: 503, headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "60", "X-Robots-Tag": "noindex" } })
     }
+}
+
+const worker = {
+  async fetch(request: Request, env, ctx): Promise<Response> {
+    const url = new URL(request.url)
+    if (url.pathname === "/api/contact") return handleContactRequest(request, env as ContactEnv)
+    if (url.hostname === PAGES_APEX_HOST && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(null, {
+        status: 301,
+        headers: {
+          ...SECURITY_HEADERS,
+          Location: `${SITE_URL}${url.pathname}${url.search}`,
+          "X-Robots-Tag": "noindex",
+          "Cache-Control": "public, max-age=3600",
+        },
+      })
+    }
+    const response = await handleRoute(request, url, env, ctx)
+    if (url.hostname.endsWith(PAGES_PREVIEW_SUFFIX)) {
+      const headers = new Headers(response.headers)
+      headers.set("X-Robots-Tag", "noindex, nofollow")
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    }
+    return response
   },
 } satisfies ExportedHandler<Parameters<PagesFunction<Env>>[0]["env"]>
 export default worker

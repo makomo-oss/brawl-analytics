@@ -79,6 +79,14 @@ function PairList({ rows, tone }: { rows: PairRow[]; tone: keyof typeof pairStyl
 function StatsPanel({ data }: { data: CohortData }) {
   const stats = data.stats
   if (!stats) return <p className="text-muted-foreground py-8 text-center">この条件のデータはまだありません。</p>
+  const hasModes = data.modes.length > 0
+  const hasMaps = data.maps.length > 0
+  const pairCards = [
+    { key: "favorable" as const, title: "有利な敵キャラ", rows: data.favorable, cardClass: "border-green-500/20 bg-green-500/5", headingClass: "text-green-400", Icon: TrendingUp },
+    { key: "unfavorable" as const, title: "不利な敵キャラ", rows: data.unfavorable, cardClass: "border-red-500/20 bg-red-500/5", headingClass: "text-red-400", Icon: TrendingDown },
+    { key: "allies" as const, title: "相性のよい味方", rows: data.allies, cardClass: "border-purple-500/20 bg-purple-500/5", headingClass: "text-purple-400", Icon: Users },
+  ].filter(card => card.rows.length > 0)
+  const pairGridClass = pairCards.length === 3 ? "grid lg:grid-cols-3 gap-4" : pairCards.length === 2 ? "grid sm:grid-cols-2 gap-4" : "grid gap-4"
   return <div className="space-y-6">
     <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div className="rounded-xl bg-purple-500/10 border border-purple-500/20 p-3 sm:p-4 text-center shadow-inner">
@@ -101,35 +109,45 @@ function StatsPanel({ data }: { data: CohortData }) {
       </div>
     </dl>
     {stats.confidence_interval && <p className="text-xs text-muted-foreground">勝率の95%信頼区間：{percent(stats.confidence_interval[0])}〜{percent(stats.confidence_interval[1])}</p>}
-    <div className="grid lg:grid-cols-2 gap-6">
-      <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 backdrop-blur-md p-4 sm:p-6">
-        <h2 className="font-bold text-lg text-zinc-100 flex items-center gap-2"><span className="rounded-lg bg-purple-500/10 p-2"><BarChart3 aria-hidden="true" className="w-5 h-5 text-purple-400" /></span>モード別の勝率</h2>
-        <ConditionTable rows={data.modes} kind="モード" />
-      </section>
-      <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 backdrop-blur-md p-4 sm:p-6">
-        <h2 className="font-bold text-lg text-zinc-100 flex items-center gap-2"><span className="rounded-lg bg-cyan-500/10 p-2"><MapPin aria-hidden="true" className="w-5 h-5 text-cyan-400" /></span>おすすめマップ</h2>
-        <p className="text-xs text-muted-foreground mt-2">十分なデータがあるマップを、勝率の信頼区間の下限順に表示。</p>
-        <ConditionTable rows={data.maps} kind="マップ" />
-      </section>
-    </div>
-    <div className="grid lg:grid-cols-3 gap-4">
-      <section className="rounded-xl border border-green-500/20 bg-green-500/5 p-4">
-        <h2 className="font-extrabold text-sm text-green-400 flex items-center gap-2"><TrendingUp aria-hidden="true" className="w-5 h-5" />有利な敵キャラ</h2><PairList rows={data.favorable} tone="favorable" />
-      </section>
-      <section className="rounded-xl border border-red-500/20 bg-red-500/5 p-4">
-        <h2 className="font-extrabold text-sm text-red-400 flex items-center gap-2"><TrendingDown aria-hidden="true" className="w-5 h-5" />不利な敵キャラ</h2><PairList rows={data.unfavorable} tone="unfavorable" />
-      </section>
-      <section className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-4">
-        <h2 className="font-extrabold text-sm text-purple-400 flex items-center gap-2"><Users aria-hidden="true" className="w-5 h-5" />相性のよい味方</h2><PairList rows={data.allies} tone="allies" />
-      </section>
-    </div>
-    <p className="text-xs text-muted-foreground">相性：{data.matchupScope}の補正勝率。敵・味方にそのキャラがいる試合のチーム成績です。</p>
+    {(hasModes || hasMaps) && (
+      <div className={`grid ${hasModes && hasMaps ? "lg:grid-cols-2" : ""} gap-6`}>
+        {hasModes && (
+          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 backdrop-blur-md p-4 sm:p-6">
+            <h2 className="font-bold text-lg text-zinc-100 flex items-center gap-2"><span className="rounded-lg bg-purple-500/10 p-2"><BarChart3 aria-hidden="true" className="w-5 h-5 text-purple-400" /></span>モード別の勝率</h2>
+            <ConditionTable rows={data.modes} kind="モード" />
+          </section>
+        )}
+        {hasMaps && (
+          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 backdrop-blur-md p-4 sm:p-6">
+            <h2 className="font-bold text-lg text-zinc-100 flex items-center gap-2"><span className="rounded-lg bg-cyan-500/10 p-2"><MapPin aria-hidden="true" className="w-5 h-5 text-cyan-400" /></span>おすすめマップ</h2>
+            <p className="text-xs text-muted-foreground mt-2">十分なデータがあるマップを、勝率の信頼区間の下限順に表示。</p>
+            <ConditionTable rows={data.maps} kind="マップ" />
+          </section>
+        )}
+      </div>
+    )}
+    {pairCards.length > 0 && (
+      <>
+        <div className={pairGridClass}>
+          {pairCards.map(({ key, title, rows, cardClass, headingClass, Icon }) => (
+            <section key={key} className={`rounded-xl border p-4 ${cardClass}`}>
+              <h2 className={`font-extrabold text-sm flex items-center gap-2 ${headingClass}`}><Icon aria-hidden="true" className="w-5 h-5" />{title}</h2>
+              <PairList rows={rows} tone={key} />
+            </section>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">相性：{data.matchupScope}の補正勝率（対戦15件以上）。敵・味方にそのキャラがいる試合のチーム成績です。</p>
+      </>
+    )}
     <p className="text-xs text-muted-foreground">集計：直近{data.windowDays}日・記録されたプレイヤーごとの対戦件数。更新：{data.updatedAt ? <time dateTime={data.updatedAt}>{data.updatedLabel}</time> : data.updatedLabel}（日本時間）</p>
   </div>
 }
 
 export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
-  const [selected, setSelected] = useState<Cohort>("global")
+  const availableCohorts = (["global", "gachi"] as const).filter(type => Boolean(data.cohorts[type].stats))
+  const visibleCohorts: readonly Cohort[] = availableCohorts.length > 0 ? availableCohorts : ["global"]
+  const [selected, setSelected] = useState<Cohort>(visibleCohorts[0])
+  const activeCohort: Cohort = visibleCohorts.includes(selected) ? selected : visibleCohorts[0]
   return <div className="arena-workspace arena-detail max-w-7xl mx-auto space-y-4 sm:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
     <nav aria-label="パンくず" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <Link href="/" className="hover:text-primary">ホーム</Link><span aria-hidden="true">/</span>
@@ -145,21 +163,23 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
         </h1>
       </div>
     </header>
-    <div role="tablist" aria-label="集計対象" className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 backdrop-blur-sm border border-border/50 shadow-sm p-1.5">
-      {(["global", "gachi"] as const).map(type => <button key={type} type="button" role="tab" id={`${type}-tab`} aria-selected={selected === type} aria-controls={`${type}-panel`}
-        tabIndex={selected === type ? 0 : -1} onClick={() => setSelected(type)}
-        onKeyDown={event => {
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
-          event.preventDefault()
-          const next = event.key === "Home" ? "global" : event.key === "End" ? "gachi" : selected === "global" ? "gachi" : "global"
-          setSelected(next)
-          document.getElementById(`${next}-tab`)?.focus()
-        }}
-        className={`flex flex-wrap justify-center items-center gap-x-2 gap-y-0.5 rounded-lg min-h-11 px-2 sm:px-4 py-2.5 text-sm sm:text-base font-bold transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 ${selected === type ? "bg-secondary/60 text-foreground shadow-sm border border-border/30" : "border border-transparent text-muted-foreground hover:bg-secondary/30 hover:text-foreground"}`}>
-        {type === "global" ? "全体" : <><Trophy aria-hidden="true" className="w-4 h-4 shrink-0" /><span>ガチバトル</span><span className="text-[10px] sm:text-xs">（エリート以上）</span></>}
-      </button>)}
-    </div>
-    {(["global", "gachi"] as const).map(type => <section key={type} role="tabpanel" id={`${type}-panel`} aria-labelledby={`${type}-tab`} hidden={selected !== type}>
+    {visibleCohorts.length > 1 && (
+      <div role="tablist" aria-label="集計対象" className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 backdrop-blur-sm border border-border/50 shadow-sm p-1.5">
+        {visibleCohorts.map(type => <button key={type} type="button" role="tab" id={`${type}-tab`} aria-selected={activeCohort === type} aria-controls={`${type}-panel`}
+          tabIndex={activeCohort === type ? 0 : -1} onClick={() => setSelected(type)}
+          onKeyDown={event => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
+            event.preventDefault()
+            const next = event.key === "Home" ? "global" : event.key === "End" ? "gachi" : activeCohort === "global" ? "gachi" : "global"
+            setSelected(next)
+            document.getElementById(`${next}-tab`)?.focus()
+          }}
+          className={`flex flex-wrap justify-center items-center gap-x-2 gap-y-0.5 rounded-lg min-h-11 px-2 sm:px-4 py-2.5 text-sm sm:text-base font-bold transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 ${activeCohort === type ? "bg-secondary/60 text-foreground shadow-sm border border-border/30" : "border border-transparent text-muted-foreground hover:bg-secondary/30 hover:text-foreground"}`}>
+          {type === "global" ? "全体" : <><Trophy aria-hidden="true" className="w-4 h-4 shrink-0" /><span>ガチバトル</span><span className="text-[10px] sm:text-xs">（エリート以上）</span></>}
+        </button>)}
+      </div>
+    )}
+    {visibleCohorts.map(type => <section key={type} role={visibleCohorts.length > 1 ? "tabpanel" : undefined} id={`${type}-panel`} aria-labelledby={visibleCohorts.length > 1 ? `${type}-tab` : undefined} hidden={visibleCohorts.length > 1 && activeCohort !== type}>
       <StatsPanel data={data.cohorts[type]} />
     </section>)}
     {brawlerSummary(data) && (

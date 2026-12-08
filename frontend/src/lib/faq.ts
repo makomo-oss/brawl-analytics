@@ -92,8 +92,8 @@ export function conditionFaq(data: ConditionPageData): FaqItem[] {
   if (primaryTop.length) {
     items.push({
       question: `${label}の最強キャラは誰ですか？`,
-      answer: `${COHORT_LABEL[primary]}の対戦データでは、${primaryTop.map((row, i) => `${i + 1}位が${row.nameJa}（勝率${row.win_rate.toFixed(1)}%・${row.total_matches.toLocaleString("ja-JP")}件）`).join("、")}です。順位は1日2回の集計で更新されます。`,
-      links: primaryTop.map(row => ({ href: `/brawlers/${row.slug}`, label: `${row.nameJa}の評価` })),
+      answer: `${COHORT_LABEL[primary]}の対戦データでは、${primaryTop.map((row, i) => `${i + 1}位が${row.nameJa}（勝率${row.win_rate.toFixed(1)}%・${row.total_matches.toLocaleString("ja-JP")}件）`).join("、")}です。使用率も高い上位キャラは先出しでも安定しやすく、使用率が控えめで勝率が高いキャラは相手構成やマップ構造に刺さる後出し枠として活躍します。順位は1日2回の集計で更新されます。`,
+      links: [...primaryTop.map(row => ({ href: `/brawlers/${row.slug}`, label: `${row.nameJa}の評価` })), { href: "/guides/how-to-read-tier-and-winrate", label: "Tier表・勝率の読み方" }],
     })
   }
   if (primary === "global") {
@@ -101,8 +101,8 @@ export function conditionFaq(data: ConditionPageData): FaqItem[] {
     if (gachiTop.length) {
       items.push({
         question: `${label}のガチバトルおすすめキャラは？`,
-        answer: `${COHORT_LABEL.gachi}では、${gachiTop.map((row, i) => `${i + 1}位が${row.nameJa}（勝率${row.win_rate.toFixed(1)}%）`).join("、")}が上位です。BAN・ピック時の対面相性や味方シナジーはピックツールで確認できます。`,
-        links: [...gachiTop.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })), { href: "/companion", label: "BAN・ピックツール" }],
+        answer: `${COHORT_LABEL.gachi}では、${gachiTop.map((row, i) => `${i + 1}位が${row.nameJa}（勝率${row.win_rate.toFixed(1)}%）`).join("、")}が上位です。実際の1-2-2-1ドラフトでは勝率上位をそのまま並べるだけでなく、BAN候補の整理・先出しでの汎用性・後出しカウンターと味方シナジーの噛み合わせまで確認すると勝率が安定します。`,
+        links: [...gachiTop.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })), { href: "/companion", label: "BAN・ピックツール" }, { href: "/guides/ranked-ban-pick-basics", label: "ガチバトルBAN・ピック基本戦略" }],
       })
     }
   }
@@ -111,17 +111,21 @@ export function conditionFaq(data: ConditionPageData): FaqItem[] {
       const href = conditionPath("modes", id)
       return href ? [{ href, label: `${translateMode(id)}のランキング` }] : []
     })
+    const hasGachi = data.cohorts.gachi.rows.length > 0
+    const cohortNote = hasGachi
+      ? "全体（トロフィー戦を含む）とガチバトル（エリート以上）の両方の実績を集計しており、環境の違いを比較しながらピックやBANを組み立てられます。"
+      : "主に全体集計の対戦データをもとに掲載しており、上位キャラの射程帯や役割を確認するとマップの壁・草むら構造に合った編成を組みやすくなります。"
     items.push({
       question: `${label}はどのモードのマップですか？`,
-      answer: `${label}は${data.entry.modeIds.map(translateMode).join("・")}のマップです。全体とガチバトル（エリート以上）のそれぞれでキャラ別勝率・使用率を比較できます。`,
-      links: [...modeLinks, { href: "/maps", label: "マップ一覧" }],
+      answer: `${label}は${data.entry.modeIds.map(translateMode).join("・")}のマップです。${cohortNote}`,
+      links: [...modeLinks, { href: "/maps", label: "マップ一覧" }, { href: "/guides/map-geometry-and-team-comp", label: "マップ構造別の編成論" }],
     })
   }
   const windowDays = data.cohorts[primary].windowDays || 60
   items.push({
     question: `${label}のランキングはどのように集計していますか？`,
-    answer: `Brawl Stars公式APIの直近${windowDays}日の対戦記録から、勝率と使用率を組み合わせたTierスコア順に並べています。全体とガチバトル（エリート以上）は混ぜずに別々で集計し、1日2回更新しています。`,
-    links: [{ href: "/about", label: "集計方法を見る" }, { href: "/tier", label: "最強キャラランキング（Tier表）" }],
+    answer: `Brawl Stars公式APIの直近${windowDays}日の対戦記録（直近30日を重視）から、勝率と使用率を組み合わせたTierスコア順に並べています。全体とガチバトル（エリート以上）は母集団を分け、試合数が少ないキャラは上振れを抑えて参考値扱いとすることで、実戦で再現性の高い順位を1日2回更新しています。`,
+    links: [{ href: "/about", label: "集計方法を見る" }, { href: "/tier", label: "最強キャラランキング（Tier表）" }, { href: "/guides/how-to-read-tier-and-winrate", label: "統計データの見方ガイド" }],
   })
   return items
 }
@@ -135,7 +139,11 @@ export function brawlerFaq(data: BrawlerPageData): FaqItem[] {
     const stats = cohort.stats!
     if (Number.isFinite(stats.win_rate) && Number.isFinite(stats.use_rate) && Number.isFinite(stats.total_matches)) {
       const rank = Number.isFinite(stats.rank_position) ? `（${stats.rank_position}位）` : ""
-      items.push({ question: `${name}は強いですか？`, answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。`, links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }] })
+      items.push({
+        question: `${name}は強いですか？`,
+        answer: `${COHORT_LABEL[type]}データでは${name}はTier ${cohort.tier}${rank}で、勝率は${stats.win_rate.toFixed(1)}%、使用率は${stats.use_rate.toFixed(2)}%です（直近${cohort.windowDays}日・${stats.total_matches.toLocaleString("ja-JP")}件のプレイヤー戦績）。勝率単体だけでなく使用率や95%信頼区間、得意モード・おすすめマップでの偏りも確認すると、汎用ピック向きか特化ピック向きかを判断できます。`,
+        links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }, { href: "/guides/how-to-read-tier-and-winrate", label: "Tier表と勝率の読み方" }],
+      })
     }
     if (type === "global" && data.cohorts.gachi.stats?.sample_sufficient === true && data.cohorts.gachi.tier !== "N/A") {
       const gachi = data.cohorts.gachi
@@ -144,8 +152,8 @@ export function brawlerFaq(data: BrawlerPageData): FaqItem[] {
         const gRank = Number.isFinite(gStats.rank_position) ? `（${gStats.rank_position}位）` : ""
         items.push({
           question: `${name}はガチバトルでも強いですか？`,
-          answer: `${COHORT_LABEL.gachi}では${name}はTier ${gachi.tier}${gRank}、勝率${gStats.win_rate.toFixed(1)}%・使用率${gStats.use_rate.toFixed(2)}%です（${gStats.total_matches.toLocaleString("ja-JP")}件）。マップや敵構成に応じた相性はピックツールでも確認できます。`,
-          links: [{ href: "/companion", label: "BAN・ピックツール" }],
+          answer: `${COHORT_LABEL.gachi}では${name}はTier ${gachi.tier}${gRank}、勝率${gStats.win_rate.toFixed(1)}%・使用率${gStats.use_rate.toFixed(2)}%です（${gStats.total_matches.toLocaleString("ja-JP")}件）。エリート以上ではBANや後出しカウンターの影響が大きいため、マップ適性と苦手対面を踏まえて先出し・後出しを使い分けるのが効果的です。`,
+          links: [{ href: "/companion", label: "BAN・ピックツール" }, { href: "/guides/ranked-ban-pick-basics", label: "BAN・ピック基本戦略" }],
         })
       }
     }
@@ -153,12 +161,30 @@ export function brawlerFaq(data: BrawlerPageData): FaqItem[] {
   const source = type || (data.cohorts.global.stats ? "global" : "gachi")
   const cohort = data.cohorts[source]
   const counters = cohort.unfavorable.filter(row => Number.isFinite(row.win_rate) && Number.isFinite(row.matches)).slice(0, 3)
-  if (counters.length) items.push({ question: `${name}の対策・カウンター（苦手なキャラ）は？`, answer: `${cohort.matchupScope}の対戦データでは、${counters.map(row => `${row.nameJa}（敵にいる試合の補正勝率${row.win_rate.toFixed(1)}%・${row.matches.toLocaleString("ja-JP")}件）`).join("、")}が対策として有効なカウンター候補です。勝率は${name}側のチーム成績です。`, links: counters.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })) })
+  if (counters.length) {
+    items.push({
+      question: `${name}の対策・カウンター（苦手なキャラ）は？`,
+      answer: `${cohort.matchupScope}の対戦データでは、${counters.map(row => `${row.nameJa}（敵にいる試合の補正勝率${row.win_rate.toFixed(1)}%・${row.matches.toLocaleString("ja-JP")}件）`).join("、")}が対策として有効なカウンター候補です。勝率は${name}側のチーム成績を示しており、敵に選出されたときの後出し候補や、自分が使う際のBAN・レーン交換の目安として活用できます。`,
+      links: [...counters.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })), { href: "/guides/matchup-counter-and-synergy", label: "対面相性・カウンター解説" }],
+    })
+  }
   const maps = cohort.maps.filter(row => Number.isFinite(row.win_rate)).slice(0, 3)
   const mode = bestMode(data, source)
-  if (maps.length) items.push({ question: `${name}のおすすめマップは？`, answer: `勝率の信頼区間の下限が高い順に、${maps.map(row => `${row.label}（勝率${row.win_rate.toFixed(1)}%）`).join("、")}がおすすめです。${mode ? `モード別では${mode.label}の成績が安定しています。` : ""}` })
+  if (maps.length) {
+    items.push({
+      question: `${name}のおすすめマップは？`,
+      answer: `十分なサンプルがあるマップを勝率の95%信頼区間の下限が高い順に並べると、${maps.map(row => `${row.label}（勝率${row.win_rate.toFixed(1)}%）`).join("、")}が安定しておすすめです。${mode ? `モード別では${mode.label}の成績が安定しているため、` : ""}少ない試合数の上振れを避けてトロ上げやガチバトルの選出先を絞る目安にできます。`,
+      links: [{ href: "/maps", label: "マップ別ランキング" }, { href: "/guides/map-geometry-and-team-comp", label: "マップ構造と編成のコツ" }],
+    })
+  }
   const allies = cohort.allies.slice(0, 3)
-  if (allies.length) items.push({ question: `${name}と相性のいい味方は？`, answer: `味方にいると勝率が上がりやすいのは、${allies.map(row => row.nameJa).join("、")}です（${cohort.matchupScope}の対戦データ）。`, links: allies.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })) })
+  if (allies.length) {
+    items.push({
+      question: `${name}と相性のいい味方は？`,
+      answer: `味方にいると単独の勝率以上にチーム全体の勝率が上がりやすいのは、${allies.map(row => row.nameJa).join("、")}です（${cohort.matchupScope}の対戦データ）。射程や役割の弱点を補い合えるため、ガチバトルの2・3番手や4・5番手のセットピックで意識すると編成が安定します。`,
+      links: [...allies.map(row => ({ href: `/brawlers/${row.slug}`, label: row.nameJa })), { href: "/companion", label: "BAN・ピックツール" }],
+    })
+  }
   return items
 }
 

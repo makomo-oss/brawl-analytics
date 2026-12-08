@@ -10,6 +10,7 @@ import { tierSummary } from "@/lib/page-insights"
 import { aboutCopy, ABOUT_REVISED } from "@/lib/about"
 import { privacyCopy, PRIVACY_REVISED } from "@/lib/privacy"
 import { contactCopy } from "@/lib/contact"
+import { termsCopy, TERMS_REVISED } from "@/lib/terms"
 import { GUIDES, GUIDES_REVISED, getGuideBySlug, guidesIndexCopy } from "@/lib/guides"
 import { COMPANION_FAQ, PLAYER_FAQ, brawlerFaq, brawlersDirectoryFaq, conditionFaq, faqNode, tierFaq } from "@/lib/faq"
 import { SITE_SECTIONS } from "@/lib/site-sections"
@@ -27,6 +28,7 @@ function pageCopy(page: RuntimePage) {
     case "about": return aboutCopy
     case "privacy": return privacyCopy
     case "contact": return contactCopy
+    case "terms": return termsCopy
     case "guides": return guidesIndexCopy
     case "guide": {
       const guide = getGuideBySlug(page.slug)
@@ -63,6 +65,7 @@ function generalNodes(page: RuntimePage, url: string, name: string, description:
   if (page.kind === "about") Object.assign(webPage, { "@type": "AboutPage", about: reference(PUBLISHER_ID), dateModified: ABOUT_REVISED })
   if (page.kind === "privacy") Object.assign(webPage, { about: reference(PUBLISHER_ID), dateModified: PRIVACY_REVISED })
   if (page.kind === "contact") Object.assign(webPage, { "@type": "ContactPage", about: reference(PUBLISHER_ID) })
+  if (page.kind === "terms") Object.assign(webPage, { about: reference(PUBLISHER_ID), dateModified: TERMS_REVISED })
   if (page.kind === "guides") {
     Object.assign(webPage, { "@type": "CollectionPage", dateModified: GUIDES_REVISED, mainEntity: reference(`${url}#guides`) })
     nodes.push({
@@ -136,7 +139,7 @@ export function renderPage(page: RuntimePage) {
     applyBrawlerCatalog({ brawlers: page.catalog }, { notify: false })
   }
   const overview = page.kind === "home" || page.kind === "tier"
-  const general = overview || page.kind === "player" || page.kind === "companion" || page.kind === "about" || page.kind === "privacy" || page.kind === "contact" || page.kind === "guides" || page.kind === "guide"
+  const general = overview || page.kind === "player" || page.kind === "companion" || page.kind === "about" || page.kind === "privacy" || page.kind === "contact" || page.kind === "terms" || page.kind === "guides" || page.kind === "guide"
   const isDetail = page.kind === "detail"
   const name = isDetail ? page.data.nameJa : ""
   const copy = pageCopy(page)
@@ -159,7 +162,13 @@ export function renderPage(page: RuntimePage) {
   const llmsLink = `<link rel="alternate" type="text/plain" title="LLMs.txt" href="${SITE_URL}/llms.txt">`
   const robots = index ? "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" : "noindex, follow"
   const image = `<meta property="og:image" content="${SITE_URL}/icon-512.png"><meta property="og:image:width" content="512"><meta property="og:image:height" content="512"><meta property="og:image:alt" content="ブロラボ">`
-  const adsenseHead = `<meta name="google-adsense-account" content="ca-pub-3162408161627830"><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3162408161627830" crossorigin="anonymous"></script>`
+  const NON_AD_KINDS = new Set<RuntimePage["kind"]>(["player", "companion", "contact", "privacy", "terms"])
+  const allowAds = index && !NON_AD_KINDS.has(page.kind)
+  const adsenseMeta = `<meta name="google-adsense-account" content="ca-pub-3162408161627830">`
+  const adsenseScript = allowAds
+    ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3162408161627830" crossorigin="anonymous"></script>`
+    : ""
+  const adsenseHead = `${adsenseMeta}${adsenseScript}`
   const ogType = page.kind === "guide" ? "article" : "website"
   return `<!DOCTYPE html><html lang="ja" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#090e1d">${adsenseHead}${shell.links}<link rel="manifest" href="/manifest.json"><link rel="preconnect" href="https://cdn.brawlify.com" crossorigin><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(url)}">${llmsLink}${dataLinks}<meta name="robots" content="${robots}"><meta property="og:type" content="${ogType}"><meta property="og:locale" content="ja_JP"><meta property="og:site_name" content="ブロラボ"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(url)}">${image}<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeHtml(title)}"><meta name="twitter:description" content="${escapeHtml(description)}"><meta name="twitter:image" content="${SITE_URL}/icon-512.png"><meta name="twitter:image:alt" content="ブロラボ"><script type="application/ld+json">${safeJson(structured)}</script></head><body class="${shell.bodyClass}"><div id="brawler-runtime">${renderToString(<App page={page} />)}</div><script id="brawler-page-data" type="application/json">${safeJson(page)}</script><script type="module" src="${shell.client}"></script></body></html>`
 }

@@ -547,7 +547,7 @@ export default function ContactView() {
               <span className="arena-contact-badge is-optional">任意</span>
             </label>
             <p id={replyHintId} className="arena-contact-hint">
-              返信が必要な場合のみご記入ください（例：you@example.com / @username）。未記入でも送信できます。
+              返信が必要な場合のみ、メールアドレスまたはXのID（例：@username）をご記入ください。未記入でも送信できます。
             </p>
             <input
               ref={replyRef}
@@ -560,7 +560,7 @@ export default function ContactView() {
               autoCapitalize="none"
               spellCheck={false}
               enterKeyHint="done"
-              placeholder="you@example.com または @username"
+              placeholder="例：メールアドレス または @username"
               value={replyContact}
               aria-invalid={replyInvalid ? "true" : "false"}
               aria-describedby={replyInvalid ? `${replyHintId} ${replyErrorId}` : replyHintId}

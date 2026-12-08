@@ -31,7 +31,7 @@ async def search_clubs(q: str = Query(..., min_length=1, max_length=64)):
         escaped_q = _escape_like_pattern(clean_q)
         res = await asyncio.to_thread(
             lambda: db.table("clubs")
-            .select("club_tag, name, trophies, required_trophies, description, badge_id")
+            .select("club_tag, name, trophies, required_trophies, badge_id")
             .ilike("name", f"%{escaped_q}%")
             .order("trophies", desc=True)
             .limit(10)

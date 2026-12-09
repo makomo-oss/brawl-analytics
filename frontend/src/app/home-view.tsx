@@ -26,6 +26,8 @@ import { fetchPublicStats, getCachedPublicStats } from "@/lib/public-stats-cache
 import { tierSummary } from "@/lib/page-insights";
 import { DataSummary } from "@/components/data-summary";
 import { isValidBrawlTagFormat, normalizeBrawlTag } from "@/lib/brawl-tag";
+import { shouldQueryNameSuggestions, shouldShowSuggestionPanel, type SuggestionSearchState } from "@/lib/player-search";
+import { SearchNoMatchNotice, SearchTagHintFooter, SuggestionEmptyGuidance } from "@/components/player-search-guidance";
 import { GUIDES } from "@/lib/guides";
 
 interface RecentSearch {
@@ -44,6 +46,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
   const [loadingTier, setLoadingTier] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [noMatchQuery, setNoMatchQuery] = useState<string | null>(null);
 
   // 複数候補モーダル用ステート
   const [candidates, setCandidates] = useState<any[]>([]);
@@ -56,8 +59,10 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
 
   // サジェスト用
   const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [suggestionState, setSuggestionState] = useState<SuggestionSearchState>("idle");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // クライアントサイド・インメモリキャッシュ (0ms即時表示用)
   const metaCacheRef = useRef<any>(initialTierData);
@@ -96,12 +101,14 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
   // 3. サジェスト検索のデバウンス処理
   useEffect(() => {
     const trimmed = (searchInput || "").trim();
-    if (!trimmed || trimmed.startsWith("#")) {
+    if (!shouldQueryNameSuggestions(trimmed)) {
       setSuggestions([]);
+      setSuggestionState("idle");
       setShowSuggestions(false);
       return;
     }
 
+    setSuggestionState("searching");
     const controller = new AbortController();
     const timeoutId = setTimeout(async () => {
       try {
@@ -112,15 +119,22 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           const result = await res.json();
           if (Array.isArray(result) && result.length > 0) {
             setSuggestions(result);
+            setSuggestionState("results");
             setShowSuggestions(true);
           } else {
             setSuggestions([]);
-            setShowSuggestions(false);
+            setSuggestionState("empty");
+            setShowSuggestions(true);
           }
+        } else {
+          setSuggestions([]);
+          setSuggestionState("idle");
+          setShowSuggestions(false);
         }
       } catch (err: any) {
         if (err.name !== "AbortError") {
           setSuggestions([]);
+          setSuggestionState("idle");
           setShowSuggestions(false);
         }
       }
@@ -131,6 +145,18 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       controller.abort();
     };
   }, [searchInput]);
+
+  const focusTagSearchInput = () => {
+    setSearchInput("#");
+    setSearchError(null);
+    setNoMatchQuery(null);
+    setSuggestions([]);
+    setSuggestionState("idle");
+    setShowSuggestions(false);
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+  };
 
   // 外部クリックでサジェストを閉じる
   useEffect(() => {
@@ -147,6 +173,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
   const handleSearch = async (overrideTag?: string, overrideName?: string) => {
     setShowSuggestions(false);
     setSearchError(null);
+    setNoMatchQuery(null);
 
     // 1. タグまたは候補が直接指定された場合
     if (overrideTag) {
@@ -225,7 +252,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         return;
       }
 
-      setSearchError(`「${raw}」に一致するプレイヤーが見つかりませんでした。プレイヤータグを直接入力してお試しください。`);
+      setNoMatchQuery(raw);
     } catch (err) {
       console.error("Search error", err);
       setSearchError("検索中にエラーが発生しました。");
@@ -311,13 +338,21 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
               {isSearching ? <Loader2 className="w-5 h-5 animate-spin text-primary" /> : <Search className="w-5 h-5" />}
             </div>
             <Input
+              ref={searchInputRef}
               type="text"
-              placeholder="プレイヤータグまたは名前"
+              placeholder="プレイヤータグ (#...) または名前"
               aria-label="プレイヤータグまたは名前"
               value={searchInput}
               onChange={(e) => {
                 setSearchInput(e.target.value);
                 setSearchError(null);
+                setNoMatchQuery(null);
+                if (shouldQueryNameSuggestions(e.target.value)) setShowSuggestions(true);
+              }}
+              onFocus={() => {
+                if (shouldQueryNameSuggestions(searchInput) && (suggestions.length > 0 || suggestionState === "empty")) {
+                  setShowSuggestions(true);
+                }
               }}
               className="arena-search-input"
             />
@@ -333,54 +368,77 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           {/* エラーアラート */}
           {searchError && (
             <div role="alert" className="arena-search-error flex items-center gap-2 mt-2.5 px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs text-left animate-in fade-in">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
               <span>{searchError}</span>
             </div>
           )}
 
+          {/* 名前検索ヒットなし時のタグ検索案内 */}
+          {noMatchQuery && !searchError && (
+            <SearchNoMatchNotice
+              target="player"
+              query={noMatchQuery}
+              onSwitchToTag={focusTagSearchInput}
+              compact
+            />
+          )}
+
           {/* サジェストドロップダウン */}
-          {showSuggestions && suggestions.length > 0 && (
+          {shouldShowSuggestionPanel(showSuggestions, suggestionState, suggestions.length, searchInput) && (
             <div className="arena-search-suggestions absolute top-full left-0 right-0 mt-2 bg-zinc-900/95 border border-zinc-700/80 rounded-xl shadow-2xl backdrop-blur-md overflow-hidden z-50 text-left">
-              <div className="p-2 border-b border-zinc-800 text-[11px] font-medium text-zinc-400 flex items-center justify-between">
-                <span>検索候補（クリックで即時分析）</span>
-                <span className="text-[10px] text-zinc-500">{suggestions.length}件</span>
-              </div>
-              <div className="max-h-64 overflow-y-auto divide-y divide-zinc-800/60">
-                {suggestions.map((p: any) => {
-                  const pTag = p.player_tag || p.tag;
-                  const rank = p.highest_ranked_rank > 0 ? getRankImage(p.highest_ranked_rank) : null;
-                  return (
-                    <button
-                      key={pTag}
-                      type="button"
-                      onClick={() => handleSearch(pTag, p.name)}
-                      className="arena-search-suggestion w-full px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sm:gap-3 hover:bg-zinc-800/70 transition-colors text-left group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Avatar className="w-9 h-9 border border-zinc-700 shrink-0">
-                          <AvatarImage src={`https://cdn.brawlify.com/profile-icons/regular/${p.icon_id || 28000000}.png`} />
-                          <AvatarFallback>{p.name?.[0]}</AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <div className="font-bold text-sm text-zinc-100 group-hover:text-primary transition-colors truncate">{p.name}</div>
-                          <div className="text-[11px] text-zinc-400 font-mono">#{pTag.replace(/^#/, "")}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        {rank && (
-                          <div className="flex items-center gap-1 bg-zinc-800/80 px-2 py-0.5 rounded-full border border-zinc-700/60" title={`最高ランク: ${rank.name} ${rank.tier}`}>
-                            <img src={rank.url} alt={rank.name} className="w-5 h-5 object-contain" />
-                            <span className="text-[11px] font-bold text-zinc-300">{rank.tier}</span>
+              {suggestionState === "searching" ? (
+                <div className="p-3 text-xs sm:text-sm text-zinc-400 text-center animate-pulse">検索中...</div>
+              ) : suggestionState === "empty" ? (
+                <SuggestionEmptyGuidance
+                  target="player"
+                  query={searchInput}
+                  onSwitchToTag={focusTagSearchInput}
+                />
+              ) : (
+                <>
+                  <div className="p-2 border-b border-zinc-800 text-[11px] font-medium text-zinc-400 flex items-center justify-between">
+                    <span>検索候補（クリックで即時分析）</span>
+                    <span className="text-[10px] text-zinc-500">{suggestions.length}件</span>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto divide-y divide-zinc-800/60">
+                    {suggestions.map((p: any) => {
+                      const pTag = p.player_tag || p.tag;
+                      const rank = p.highest_ranked_rank > 0 ? getRankImage(p.highest_ranked_rank) : null;
+                      return (
+                        <button
+                          key={pTag}
+                          type="button"
+                          onClick={() => handleSearch(pTag, p.name)}
+                          className="arena-search-suggestion w-full px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sm:gap-3 hover:bg-zinc-800/70 transition-colors text-left group"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Avatar className="w-9 h-9 border border-zinc-700 shrink-0">
+                              <AvatarImage src={`https://cdn.brawlify.com/profile-icons/regular/${p.icon_id || 28000000}.png`} />
+                              <AvatarFallback>{p.name?.[0]}</AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0">
+                              <div className="font-bold text-sm text-zinc-100 group-hover:text-primary transition-colors truncate">{p.name}</div>
+                              <div className="text-[11px] text-zinc-400 font-mono">#{pTag.replace(/^#/, "")}</div>
+                            </div>
                           </div>
-                        )}
-                        <div className="text-right text-xs">
-                          <div className="font-bold text-amber-400">🏆 {p.trophies?.toLocaleString()}</div>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            {rank && (
+                              <div className="flex items-center gap-1 bg-zinc-800/80 px-2 py-0.5 rounded-full border border-zinc-700/60" title={`最高ランク: ${rank.name} ${rank.tier}`}>
+                                <img src={rank.url} alt={rank.name} className="w-5 h-5 object-contain" />
+                                <span className="text-[11px] font-bold text-zinc-300">{rank.tier}</span>
+                              </div>
+                            )}
+                            <div className="text-right text-xs">
+                              <div className="font-bold text-amber-400">🏆 {p.trophies?.toLocaleString()}</div>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <SearchTagHintFooter target="player" />
+                </>
+              )}
             </div>
           )}
         </div>
@@ -483,6 +541,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
               );
             })}
           </div>
+          <SearchTagHintFooter target="player" />
         </SheetContent>
       </Sheet>
 

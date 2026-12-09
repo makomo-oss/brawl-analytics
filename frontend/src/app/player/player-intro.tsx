@@ -23,7 +23,7 @@ export function PlayerFaq() {
         登録不要・無料で、プレイヤー名またはプレイヤータグ（#から始まる英数字）を入力するだけで最新の戦績・勝率を確認できます。
       </p>
       <ol className="text-sm leading-relaxed text-muted-foreground list-decimal pl-5 space-y-1.5">
-        <li><strong className="text-zinc-200">名前またはタグで検索</strong>：タグがわからない場合もプレイヤー名で候補から選べます（クラブ検索にも対応）。</li>
+        <li><strong className="text-zinc-200">名前またはタグで検索</strong>：記録済みのプレイヤーは名前で候補から選べます。名前で見つからない場合は、初回のみゲーム内プロフィールの「#」から始まるプレイヤータグで検索してください（クラブ検索にも対応）。</li>
         <li><strong className="text-zinc-200">基本戦績・試合履歴を確認</strong>：現在／最高トロフィー、ガチバトルの現在／最高ランク、直近バトル履歴を一覧表示します。</li>
         <li><strong className="text-zinc-200">勝率・期間別データを分析</strong>：同期した戦績から直近7・30・60日のキャラ別・モード別・マップ別勝率と全体平均差を比較でき、自動同期にも対応しています。</li>
       </ol>

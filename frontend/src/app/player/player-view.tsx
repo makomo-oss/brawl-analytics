@@ -23,6 +23,8 @@ import PlayerAutoSync from "./player-auto-sync"
 import { brawlerPath } from "@/lib/brawler-paths"
 import { playerBrawlerSorts, sortPlayerBrawlers, type PlayerBrawlerSort } from "@/lib/player-brawler-sort"
 import { isValidBrawlTagFormat, normalizeBrawlTag } from "@/lib/brawl-tag"
+import { shouldQueryNameSuggestions, shouldShowSuggestionPanel, type SuggestionSearchState } from "@/lib/player-search"
+import { SearchNoMatchNotice, SearchTagHintFooter, SuggestionEmptyGuidance } from "@/components/player-search-guidance"
 
 function formatBattleTime(timeStr: string) {
   if (!timeStr) return "";
@@ -127,6 +129,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   const [analysisRevision, setAnalysisRevision] = useState(0)
   const [clubData, setClubData] = useState<any | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [noMatchNotice, setNoMatchNotice] = useState<{ target: "player" | "club"; query: string } | null>(null)
   const [battleTab, setBattleTab] = useState("all")
   const [resultFilter, setResultFilter] = useState<"all" | "victory" | "defeat">("all")
   const [modeFilter, setModeFilter] = useState<string>("all")
@@ -140,17 +143,19 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
   // プレイヤー名検索サジェスト用ステート
   const [suggestions, setSuggestions] = useState<any[]>([])
+  const [suggestionState, setSuggestionState] = useState<SuggestionSearchState>("idle")
   const [candidates, setCandidates] = useState<any[]>([])
   const [candidateModalOpen, setCandidateModalOpen] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(false)
-  const [isSearching, setIsSearching] = useState(false)
 
   // クラブ名検索サジェスト用ステート
   const [clubSuggestions, setClubSuggestions] = useState<any[]>([])
+  const [clubSuggestionState, setClubSuggestionState] = useState<SuggestionSearchState>("idle")
   const [showClubSuggestions, setShowClubSuggestions] = useState(false)
-  const [isSearchingClub, setIsSearchingClub] = useState(false)
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
+  const playerInputRef = useRef<HTMLInputElement>(null)
+  const clubInputRef = useRef<HTMLInputElement>(null)
 
   // クライアントサイド・インメモリキャッシュ (0ms即時表示用)
   const dashboardCacheRef = useRef<Record<string, any>>({})
@@ -182,14 +187,14 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   // プレイヤー検索のデバウンス処理（リアルタイム検索・AbortController付き）
   useEffect(() => {
     const trimmed = (playerTag || "").trim()
-    if (!trimmed || trimmed.startsWith("#")) {
+    if (!shouldQueryNameSuggestions(trimmed)) {
       setSuggestions([])
+      setSuggestionState("idle")
       setShowSuggestions(false)
-      setIsSearching(false)
       return
     }
 
-    setIsSearching(true)
+    setSuggestionState("searching")
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
       try {
@@ -200,24 +205,24 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           const result = await res.json()
           if (Array.isArray(result) && result.length > 0) {
             setSuggestions(result)
+            setSuggestionState("results")
             setShowSuggestions(true)
           } else {
             setSuggestions([])
-            setShowSuggestions(false)
+            setSuggestionState("empty")
+            setShowSuggestions(true)
           }
         } else {
           setSuggestions([])
+          setSuggestionState("idle")
           setShowSuggestions(false)
         }
       } catch (error: any) {
         if (error.name !== "AbortError") {
           console.error("Failed to search players", error)
           setSuggestions([])
+          setSuggestionState("idle")
           setShowSuggestions(false)
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsSearching(false)
         }
       }
     }, 120)
@@ -231,14 +236,14 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   // クラブ検索のデバウンス処理（リアルタイム検索・AbortController付き）
   useEffect(() => {
     const trimmed = (clubInput || "").trim()
-    if (!trimmed || trimmed.startsWith("#")) {
+    if (!shouldQueryNameSuggestions(trimmed)) {
       setClubSuggestions([])
+      setClubSuggestionState("idle")
       setShowClubSuggestions(false)
-      setIsSearchingClub(false)
       return
     }
 
-    setIsSearchingClub(true)
+    setClubSuggestionState("searching")
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
       try {
@@ -249,24 +254,24 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           const result = await res.json()
           if (Array.isArray(result) && result.length > 0) {
             setClubSuggestions(result)
+            setClubSuggestionState("results")
             setShowClubSuggestions(true)
           } else {
             setClubSuggestions([])
-            setShowClubSuggestions(false)
+            setClubSuggestionState("empty")
+            setShowClubSuggestions(true)
           }
         } else {
           setClubSuggestions([])
+          setClubSuggestionState("idle")
           setShowClubSuggestions(false)
         }
       } catch (error: any) {
         if (error.name !== "AbortError") {
           console.error("Failed to search clubs", error)
           setClubSuggestions([])
+          setClubSuggestionState("idle")
           setShowClubSuggestions(false)
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsSearchingClub(false)
         }
       }
     }, 120)
@@ -276,6 +281,26 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
       controller.abort()
     }
   }, [clubInput])
+
+  const focusTagSearchInput = (target: "player" | "club") => {
+    setErrorMsg(null)
+    setNoMatchNotice(null)
+    if (target === "player") {
+      setSearchMode("player")
+      setPlayerTag("#")
+      setSuggestions([])
+      setSuggestionState("idle")
+      setShowSuggestions(false)
+      requestAnimationFrame(() => playerInputRef.current?.focus())
+    } else {
+      setSearchMode("club")
+      setClubInput("#")
+      setClubSuggestions([])
+      setClubSuggestionState("idle")
+      setShowClubSuggestions(false)
+      requestAnimationFrame(() => clubInputRef.current?.focus())
+    }
+  }
 
   
   // URL パラメータ(defaultTag)でタグが渡された場合、初回自動同期を実行
@@ -305,7 +330,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
     setShowSuggestions(false)
     setSuggestions([])
+    setSuggestionState("idle")
     setErrorMsg(null)
+    setNoMatchNotice(null)
     setClubData(null)
     setLoadingClub(false)
     setModeFilter("all")
@@ -314,6 +341,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
     try {
       let finalTag = rawInput
+      let fellBackFromNameSearch = false
       const cleanInput = rawInput.replace(/^#+/, "").trim()
 
       if (!overrideTag && !rawInput.startsWith("#")) {
@@ -343,11 +371,12 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               }
             } else if (isValidBrawlTagFormat(cleanInput)) {
               // 0件かつ有効なタグ文字種に一致する場合のみタグ検索へフォールバック
+              fellBackFromNameSearch = true
               const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
               finalTag = formattedTag
               setPlayerTag(formattedTag)
             } else {
-              setErrorMsg(`「${rawInput}」に一致するプレイヤーが見つかりませんでした。プレイヤータグ（例: #V99J0CCV8）をお試しください。`)
+              setNoMatchNotice({ target: "player", query: rawInput })
               return
             }
           }
@@ -357,6 +386,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
         if (!searchSucceeded) {
           if (isValidBrawlTagFormat(cleanInput)) {
+            fellBackFromNameSearch = true
             const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
             finalTag = formattedTag
             setPlayerTag(formattedTag)
@@ -393,7 +423,11 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
       if (!isCurrent()) return
       if (!res.ok) {
         if (res.status === 404) {
-          setErrorMsg("そのプレイヤーIDは存在しません。")
+          if (fellBackFromNameSearch) {
+            setNoMatchNotice({ target: "player", query: rawInput })
+          } else {
+            setErrorMsg("そのプレイヤーIDは存在しません。プレイヤー名で検索したい場合は、まずゲーム内プロフィールに表示される # から始まるプレイヤータグ（例: #V99J0CCV8）で検索してください。")
+          }
         } else {
           const error: unknown = await res.json().catch(() => null)
           if (!isCurrent()) return
@@ -461,12 +495,15 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
     setShowClubSuggestions(false)
     setClubSuggestions([])
+    setClubSuggestionState("idle")
     setErrorMsg(null)
+    setNoMatchNotice(null)
     setData(null)
     setLoading(false)
 
     try {
       let finalTag = rawInput
+      let fellBackFromClubNameSearch = false
       const cleanInput = rawInput.replace(/^#+/, "").trim()
       const treatAsTag = options?.isTag ?? (Boolean(overrideTag) || rawInput.startsWith("#"))
 
@@ -487,11 +524,12 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               finalTag = formattedTag
               setClubInput(formattedTag)
             } else if (isValidBrawlTagFormat(cleanInput)) {
+              fellBackFromClubNameSearch = true
               const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
               finalTag = formattedTag
               setClubInput(formattedTag)
             } else {
-              setErrorMsg(`「${rawInput}」に一致するクラブが見つかりませんでした。クラブタグ（例: #2YRPU8RVV）をお試しください。`)
+              setNoMatchNotice({ target: "club", query: rawInput })
               return
             }
           }
@@ -501,6 +539,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
 
         if (!searchSucceeded) {
           if (isValidBrawlTagFormat(cleanInput)) {
+            fellBackFromClubNameSearch = true
             const formattedTag = `#${normalizeBrawlTag(cleanInput)}`
             finalTag = formattedTag
             setClubInput(formattedTag)
@@ -536,7 +575,11 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
       if (!isCurrent()) return
       if (!res.ok) {
         if (res.status === 404) {
-          setErrorMsg("そのクラブは見つかりませんでした。")
+          if (fellBackFromClubNameSearch) {
+            setNoMatchNotice({ target: "club", query: rawInput })
+          } else {
+            setErrorMsg("そのクラブは見つかりませんでした。クラブタグ（例: #2YRPU8RVV）をご確認ください。")
+          }
         } else {
           setErrorMsg("クラブデータの取得に失敗しました。")
         }
@@ -568,17 +611,22 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" aria-hidden="true" />
                 <Input
+                  ref={playerInputRef}
                   placeholder="プレイヤータグ (#...) または 名前で検索"
                   aria-label="プレイヤータグまたは名前"
                   value={playerTag}
                   onChange={(e) => {
                     setPlayerTag(e.target.value)
-                    if (e.target.value.trim().length > 0) setShowSuggestions(true)
+                    setErrorMsg(null)
+                    setNoMatchNotice(null)
+                    if (shouldQueryNameSuggestions(e.target.value)) setShowSuggestions(true)
                   }}
                   onCompositionEnd={(e) => {
                     const val = e.currentTarget.value
                     setPlayerTag(val)
-                    if (val.trim().length > 0) setShowSuggestions(true)
+                    setErrorMsg(null)
+                    setNoMatchNotice(null)
+                    if (shouldQueryNameSuggestions(val)) setShowSuggestions(true)
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -587,7 +635,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                     }
                   }}
                   onFocus={() => {
-                    if (playerTag.trim().length > 0) setShowSuggestions(true)
+                    if (shouldQueryNameSuggestions(playerTag) && (suggestions.length > 0 || suggestionState === "empty")) {
+                      setShowSuggestions(true)
+                    }
                   }}
                   className="pl-9"
                 />
@@ -602,63 +652,73 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               </Button>
 
               {/* プレイヤーサジェストドロップダウン */}
-              {showSuggestions && (isSearching || suggestions.length > 0) && (
-                <div className="absolute top-full left-0 w-full max-w-full mt-2 bg-[#141f3d] text-card-foreground border border-white/15 rounded-xl shadow-2xl z-[100] max-h-64 overflow-y-auto backdrop-blur-md">
-                  {isSearching ? (
+              {shouldShowSuggestionPanel(showSuggestions, suggestionState, suggestions.length, playerTag) && (
+                <div className="absolute top-full left-0 w-full max-w-full mt-2 bg-[#141f3d] text-card-foreground border border-white/15 rounded-xl shadow-2xl z-[100] max-h-96 overflow-y-auto backdrop-blur-md">
+                  {suggestionState === "searching" ? (
                     <div className="p-3 text-sm text-muted-foreground text-center animate-pulse">検索中...</div>
+                  ) : suggestionState === "empty" ? (
+                    <SuggestionEmptyGuidance
+                      target="player"
+                      query={playerTag}
+                      onSwitchToTag={() => focusTagSearchInput("player")}
+                    />
                   ) : (
-                    <ul className="py-1">
-                      {suggestions.map((p, idx) => (
-                        <li
-                          key={idx}
-                          className="px-3 sm:px-4 py-3 min-h-14 text-sm hover:bg-white/10 cursor-pointer flex gap-3 sm:gap-3.5 items-center transition-colors border-b border-white/10 last:border-b-0"
-                          onClick={() => {
-                            const tag = p.player_tag.startsWith("#") ? p.player_tag : `#${p.player_tag}`
-                            setShowSuggestions(false)
-                            setSuggestions([])
-                            setPlayerTag(tag)
-                            handleSync(tag)
-                          }}
-                        >
-                          <Avatar className="w-10 h-10 border border-white/20 shrink-0 shadow-sm">
-                            <AvatarImage src={`https://cdn.brawlify.com/profile-icons/regular/${p.icon_id || 28000000}.png`} />
-                            <AvatarFallback className="bg-primary/10"><User className="w-5 h-5 text-primary/70" /></AvatarFallback>
-                          </Avatar>
-                          <div className="flex flex-col gap-1 w-full overflow-hidden">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold truncate text-base text-white">{p.name}</span>
-                              <Badge variant="secondary" className="text-[10px] font-mono tabular-nums bg-white/10 text-[#ffe359] border-white/15 shrink-0">#{p.player_tag.replace(/^#+/, "")}</Badge>
-                            </div>
-                            <div className="flex items-center gap-3 text-xs font-medium tabular-nums">
-                              <span className="flex items-center gap-1 text-[#ffce00] font-bold">
-                                <Trophy className="w-3.5 h-3.5" />
-                                {p.trophies != null ? p.trophies.toLocaleString() : 0}
-                              </span>
-                              {p.highest_trophies != null && p.highest_trophies > 0 && (
-                                <span className="flex items-center gap-1 text-muted-foreground whitespace-nowrap">
-                                  最高: {p.highest_trophies.toLocaleString()}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          {p.highest_ranked_rank > 0 && (() => {
-                            const rank = getRankImage(p.highest_ranked_rank);
-                            if (!rank) return null;
-                            return (
-                              <div className="shrink-0 flex items-center justify-center bg-white/5 rounded-full p-1" title={rank.name}>
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={rank.url}
-                                  alt="Rank"
-                                  className="w-8 h-8 object-contain drop-shadow-md"
-                                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                />
+                    <>
+                      <ul className="py-1">
+                        {suggestions.map((p, idx) => (
+                          <li
+                            key={idx}
+                            className="px-3 sm:px-4 py-3 min-h-14 text-sm hover:bg-white/10 cursor-pointer flex gap-3 sm:gap-3.5 items-center transition-colors border-b border-white/10 last:border-b-0"
+                            onClick={() => {
+                              const tag = p.player_tag.startsWith("#") ? p.player_tag : `#${p.player_tag}`
+                              setShowSuggestions(false)
+                              setSuggestions([])
+                              setSuggestionState("idle")
+                              setPlayerTag(tag)
+                              handleSync(tag)
+                            }}
+                          >
+                            <Avatar className="w-10 h-10 border border-white/20 shrink-0 shadow-sm">
+                              <AvatarImage src={`https://cdn.brawlify.com/profile-icons/regular/${p.icon_id || 28000000}.png`} />
+                              <AvatarFallback className="bg-primary/10"><User className="w-5 h-5 text-primary/70" /></AvatarFallback>
+                            </Avatar>
+                            <div className="flex flex-col gap-1 w-full overflow-hidden">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold truncate text-base text-white">{p.name}</span>
+                                <Badge variant="secondary" className="text-[10px] font-mono tabular-nums bg-white/10 text-[#ffe359] border-white/15 shrink-0">#{p.player_tag.replace(/^#+/, "")}</Badge>
                               </div>
-                            );
-                          })()}
-                        </li>
-                      ))}
-                    </ul>
+                              <div className="flex items-center gap-3 text-xs font-medium tabular-nums">
+                                <span className="flex items-center gap-1 text-[#ffce00] font-bold">
+                                  <Trophy className="w-3.5 h-3.5" />
+                                  {p.trophies != null ? p.trophies.toLocaleString() : 0}
+                                </span>
+                                {p.highest_trophies != null && p.highest_trophies > 0 && (
+                                  <span className="flex items-center gap-1 text-muted-foreground whitespace-nowrap">
+                                    最高: {p.highest_trophies.toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {p.highest_ranked_rank > 0 && (() => {
+                              const rank = getRankImage(p.highest_ranked_rank);
+                              if (!rank) return null;
+                              return (
+                                <div className="shrink-0 flex items-center justify-center bg-white/5 rounded-full p-1" title={rank.name}>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={rank.url}
+                                    alt="Rank"
+                                    className="w-8 h-8 object-contain drop-shadow-md"
+                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                  />
+                                </div>
+                              );
+                            })()}
+                          </li>
+                        ))}
+                      </ul>
+                      <SearchTagHintFooter target="player" />
+                    </>
                   )}
                 </div>
               )}
@@ -668,17 +728,22 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" aria-hidden="true" />
                 <Input
+                  ref={clubInputRef}
                   placeholder="クラブ名 または タグ(#CLUB123)"
                   aria-label="クラブ名またはタグ"
                   value={clubInput}
                   onChange={(e) => {
                     setClubInput(e.target.value)
-                    if (e.target.value.trim().length > 0) setShowClubSuggestions(true)
+                    setErrorMsg(null)
+                    setNoMatchNotice(null)
+                    if (shouldQueryNameSuggestions(e.target.value)) setShowClubSuggestions(true)
                   }}
                   onCompositionEnd={(e) => {
                     const val = e.currentTarget.value
                     setClubInput(val)
-                    if (val.trim().length > 0) setShowClubSuggestions(true)
+                    setErrorMsg(null)
+                    setNoMatchNotice(null)
+                    if (shouldQueryNameSuggestions(val)) setShowClubSuggestions(true)
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -687,7 +752,9 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
                     }
                   }}
                   onFocus={() => {
-                    if (clubInput.trim().length > 0) setShowClubSuggestions(true)
+                    if (shouldQueryNameSuggestions(clubInput) && (clubSuggestions.length > 0 || clubSuggestionState === "empty")) {
+                      setShowClubSuggestions(true)
+                    }
                   }}
                   className="pl-9"
                 />
@@ -702,44 +769,54 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               </Button>
 
               {/* クラブサジェストドロップダウン */}
-              {showClubSuggestions && (isSearchingClub || clubSuggestions.length > 0) && (
-                <div className="absolute top-full left-0 w-full max-w-full mt-2 bg-[#141f3d] text-card-foreground border border-white/15 rounded-xl shadow-2xl z-[100] max-h-64 overflow-y-auto backdrop-blur-md">
-                  {isSearchingClub ? (
+              {shouldShowSuggestionPanel(showClubSuggestions, clubSuggestionState, clubSuggestions.length, clubInput) && (
+                <div className="absolute top-full left-0 w-full max-w-full mt-2 bg-[#141f3d] text-card-foreground border border-white/15 rounded-xl shadow-2xl z-[100] max-h-96 overflow-y-auto backdrop-blur-md">
+                  {clubSuggestionState === "searching" ? (
                     <div className="p-3 text-sm text-muted-foreground text-center animate-pulse">検索中...</div>
+                  ) : clubSuggestionState === "empty" ? (
+                    <SuggestionEmptyGuidance
+                      target="club"
+                      query={clubInput}
+                      onSwitchToTag={() => focusTagSearchInput("club")}
+                    />
                   ) : (
-                    <ul className="py-1">
-                      {clubSuggestions.map((c, idx) => (
-                        <li
-                          key={idx}
-                          className="px-3 sm:px-4 py-3 min-h-14 text-sm hover:bg-white/10 cursor-pointer flex gap-3 sm:gap-3.5 items-center transition-colors border-b border-white/10 last:border-b-0"
-                          onClick={() => {
-                            const tag = c.club_tag.startsWith("#") ? c.club_tag : `#${c.club_tag}`
-                            setShowClubSuggestions(false)
-                            setClubSuggestions([])
-                            setClubInput(tag)
-                            handleSyncClub(tag)
-                          }}
-                        >
-                          <Avatar className="w-10 h-10 border border-white/20 shrink-0 shadow-sm bg-primary/10">
-                            <AvatarImage src={`https://cdn.brawlify.com/club-badges/regular/${c.badge_id || 16000000}.png`} />
-                            <AvatarFallback className="bg-primary/10"><Building2 className="w-5 h-5 text-primary" /></AvatarFallback>
-                          </Avatar>
-                          <div className="flex flex-col gap-1 w-full overflow-hidden">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold truncate text-base text-white">{c.name}</span>
-                              <Badge variant="secondary" className="text-[10px] font-mono tabular-nums bg-white/10 text-[#ffe359] border-white/15 shrink-0">#{c.club_tag.replace(/^#+/, "")}</Badge>
+                    <>
+                      <ul className="py-1">
+                        {clubSuggestions.map((c, idx) => (
+                          <li
+                            key={idx}
+                            className="px-3 sm:px-4 py-3 min-h-14 text-sm hover:bg-white/10 cursor-pointer flex gap-3 sm:gap-3.5 items-center transition-colors border-b border-white/10 last:border-b-0"
+                            onClick={() => {
+                              const tag = c.club_tag.startsWith("#") ? c.club_tag : `#${c.club_tag}`
+                              setShowClubSuggestions(false)
+                              setClubSuggestions([])
+                              setClubSuggestionState("idle")
+                              setClubInput(tag)
+                              handleSyncClub(tag)
+                            }}
+                          >
+                            <Avatar className="w-10 h-10 border border-white/20 shrink-0 shadow-sm bg-primary/10">
+                              <AvatarImage src={`https://cdn.brawlify.com/club-badges/regular/${c.badge_id || 16000000}.png`} />
+                              <AvatarFallback className="bg-primary/10"><Building2 className="w-5 h-5 text-primary" /></AvatarFallback>
+                            </Avatar>
+                            <div className="flex flex-col gap-1 w-full overflow-hidden">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold truncate text-base text-white">{c.name}</span>
+                                <Badge variant="secondary" className="text-[10px] font-mono tabular-nums bg-white/10 text-[#ffe359] border-white/15 shrink-0">#{c.club_tag.replace(/^#+/, "")}</Badge>
+                              </div>
+                              <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground tabular-nums">
+                                <span className="flex items-center gap-1 text-[#ffce00] font-bold">
+                                  <Trophy className="w-3.5 h-3.5" />
+                                  {c.trophies ? c.trophies.toLocaleString() : 0}
+                                </span>
+                                <span>必要: {c.required_trophies ? c.required_trophies.toLocaleString() : 0} 🏆</span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground tabular-nums">
-                              <span className="flex items-center gap-1 text-[#ffce00] font-bold">
-                                <Trophy className="w-3.5 h-3.5" />
-                                {c.trophies ? c.trophies.toLocaleString() : 0}
-                              </span>
-                              <span>必要: {c.required_trophies ? c.required_trophies.toLocaleString() : 0} 🏆</span>
-                            </div>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                          </li>
+                        ))}
+                      </ul>
+                      <SearchTagHintFooter target="club" />
+                    </>
                   )}
                 </div>
               )}
@@ -756,6 +833,8 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
             onClick={() => {
               setSearchMode("player")
               setErrorMsg(null)
+              setNoMatchNotice(null)
+              setShowClubSuggestions(false)
             }}
           >
             <Users className="w-3.5 h-3.5" />
@@ -769,6 +848,8 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
             onClick={() => {
               setSearchMode("club")
               setErrorMsg(null)
+              setNoMatchNotice(null)
+              setShowSuggestions(false)
             }}
           >
             <Building2 className="w-3.5 h-3.5" />
@@ -781,6 +862,14 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
         <div role="alert" className="p-4 rounded-xl bg-destructive/15 text-destructive font-medium border border-destructive/30 animate-in fade-in zoom-in duration-300">
           {errorMsg}
         </div>
+      )}
+
+      {noMatchNotice && !errorMsg && (
+        <SearchNoMatchNotice
+          target={noMatchNotice.target}
+          query={noMatchNotice.query}
+          onSwitchToTag={() => focusTagSearchInput(noMatchNotice.target)}
+        />
       )}
 
       {/* クラブ詳細表示カード */}
@@ -1569,6 +1658,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
               );
             })}
           </div>
+          <SearchTagHintFooter target="player" />
         </SheetContent>
       </Sheet>
 

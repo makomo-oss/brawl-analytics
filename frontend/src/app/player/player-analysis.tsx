@@ -4,7 +4,7 @@ import { useBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { useEffect, useState } from "react"
 import {
   BarChart3, Target, TrendingUp, Users, Swords, RefreshCw,
-  Sparkles, ShieldAlert, Filter, MapPin, CalendarDays, Activity, X
+  Sparkles, ShieldAlert, Filter, MapPin, CalendarDays, Activity, X, ChevronRight
 } from "lucide-react"
 import { API_URL } from "@/lib/config"
 import { getBrawlerInfo } from "@/lib/brawlers"
@@ -74,7 +74,7 @@ function evidenceTip(row: Stats) {
 }
 
 function WinRateCell({ row }: { row: Stats }) {
-  const positive = row.gap !== null ? row.gap >= 0 : (row.win_rate ?? 50) >= 50
+  const positive = (row.win_rate ?? 50) >= 50
   const fillPct = Math.max(0, Math.min(100, row.win_rate ?? 0))
   const refPct = row.reference_win_rate !== null ? Math.max(0, Math.min(99.5, row.reference_win_rate)) : null
   return <div className="arena-dash-wr-cell" title={evidenceTip(row)}>
@@ -91,14 +91,14 @@ function WinRateCell({ row }: { row: Stats }) {
 
 function GapPill({ row }: { row: Stats }) {
   if (row.gap === null) return <span className="text-xs text-muted-foreground">—</span>
-  const positive = row.gap >= 0
+  const tone = row.gap >= 2.0 ? "is-win" : row.gap <= -2.0 ? "is-loss" : "is-neutral"
   const partial = row.reference_coverage < 100
   const lowSample = row.evidence === "low"
   const baseTip = partial
     ? `比較対象の自分 ${rate(row.comparison_win_rate)}（${row.comparison_matches}戦）と全体勝率 ${rate(row.reference_win_rate)} の差`
     : `同条件の全体勝率 ${rate(row.reference_win_rate)} との差`
   return <span
-    className={`arena-dash-pill ${positive ? "is-win" : "is-loss"}${lowSample ? " is-low-sample" : ""}`}
+    className={`arena-dash-pill ${tone}${lowSample ? " is-low-sample" : ""}`}
     title={`${baseTip}${lowSample ? "（10試合未満のため参考値）" : ""}`}
   >
     {points(row.gap)}{partial ? "*" : ""}
@@ -130,6 +130,9 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
   const formWins = scopedBattles.filter(b => b.result === "victory").length
   const formLosses = scopedBattles.filter(b => b.result === "defeat").length
   const moodLabel = win_rate === null ? null : win_rate >= 55 ? { text: "好調", cls: "is-win" } : win_rate >= 48 ? { text: "安定", cls: "is-mid" } : { text: "要調整", cls: "is-loss" }
+  const trendTone = data.trend.comparable && data.trend.delta !== null
+    ? data.trend.delta >= 2 ? "is-win" : data.trend.delta <= -2 ? "is-loss" : "is-neutral"
+    : null
 
   return <article className="arena-dash-panel arena-dash-donut-panel tabular-nums">
     <div className="arena-dash-panel-head">
@@ -137,7 +140,16 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
         <Activity aria-hidden="true" className="w-4 h-4 text-emerald-400" />
         <span>直近{data.filters.days}日の戦績</span>
       </h3>
-      {moodLabel && <span className={`arena-dash-pill ${moodLabel.cls}`}>{moodLabel.text}</span>}
+      {(moodLabel || trendTone) && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {trendTone && (
+            <span className={`arena-dash-pill ${trendTone}`}>
+              前{data.trend.days}日比 {points(data.trend.delta)}
+            </span>
+          )}
+          {moodLabel && <span className={`arena-dash-pill ${moodLabel.cls}`}>{moodLabel.text}</span>}
+        </div>
+      )}
     </div>
 
     <div className="arena-dash-donut-row">
@@ -164,15 +176,12 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
           <dd><strong className="text-[#ffce00]">{best_win_streak}連勝</strong></dd>
         </div>
         <div className="arena-dash-metric-row">
-          <dt>{data.trend.comparable ? `前${data.trend.days}日比` : "最強モード"}</dt>
+          <dt>最強モード</dt>
           <dd>
-            {data.trend.comparable ? (
-              <strong className={(data.trend.delta ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"}>
-                {points(data.trend.delta)}
-              </strong>
-            ) : bestMode ? (
+            {bestMode ? (
               <strong className="text-sky-300" title={`${translateMode(bestMode.label)} ${rate(bestMode.win_rate)} (${bestMode.wins}勝${bestMode.losses}敗)`}>
                 {translateMode(bestMode.label)} <span className="text-white">{Math.round(bestMode.win_rate ?? 0)}%</span>
+                <span className="text-[11px] font-semibold text-muted-foreground ml-1">({bestMode.wins}勝{bestMode.losses}敗)</span>
               </strong>
             ) : (
               <strong className="text-muted-foreground">—</strong>
@@ -184,7 +193,10 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
 
     <div className="arena-dash-form-box">
       <div className="arena-dash-form-head">
-        <span>直近{scopedBattles.length > 0 ? `${scopedBattles.length}試合` : ""}のフォーム</span>
+        <span className="inline-flex items-center gap-1.5">
+          <span>直近{scopedBattles.length > 0 ? `${scopedBattles.length}試合` : ""}のフォーム</span>
+          {scopedBattles.length > 0 && <span className="arena-dash-form-dir">左が最新</span>}
+        </span>
         {scopedBattles.length > 0 && (
           <span>
             <strong className="text-emerald-400">{formWins}勝</strong>{" "}
@@ -199,7 +211,7 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
             const cls = battle.result === "victory" ? "is-w" : battle.result === "defeat" ? "is-l" : "is-d"
             const heroName = battle.hero ? getBrawlerInfo(battle.hero).nameJa : ""
             const tip = `${index === 0 ? "最新" : `${index + 1}試合前`}: ${battle.result === "victory" ? "勝利" : battle.result === "defeat" ? "敗北" : "引き分け"}${heroName ? ` · ${heroName}` : ""}${battle.mode ? ` (${translateMode(battle.mode)})` : ""}`
-            return <span key={`${battle.time || "b"}-${index}`} role="listitem" title={tip} className={`arena-dash-fdot ${cls}`}>
+            return <span key={`${battle.time || "b"}-${index}`} role="listitem" title={tip} className={`arena-dash-fdot ${cls}${index === 0 ? " is-latest" : ""}`}>
               {code}
             </span>
           })}
@@ -215,6 +227,8 @@ function SessionBarsCard({ timeline, trendDays }: { timeline: DailyStats[]; tren
   const activeDays = timeline.filter(row => row.matches > 0)
   const [showAllDays, setShowAllDays] = useState(false)
   const visibleDays = showAllDays ? activeDays : activeDays.slice(-7)
+  const orderedDays = [...visibleDays].reverse()
+  const maxMatches = Math.max(1, ...orderedDays.map(r => r.matches))
 
   return <article className="arena-dash-panel tabular-nums">
     <div className="arena-dash-panel-head">
@@ -232,11 +246,12 @@ function SessionBarsCard({ timeline, trendDays }: { timeline: DailyStats[]; tren
       </div>
     </div>
 
-    {visibleDays.length > 0 ? (
+    {orderedDays.length > 0 ? (
       <div className="arena-dash-sessions" role="list" aria-label="プレイ日別セッション">
-        {visibleDays.map(row => {
+        {orderedDays.map(row => {
           const winPct = row.matches > 0 ? (row.wins / row.matches) * 100 : 0
           const lossPct = row.matches > 0 ? (row.losses / row.matches) * 100 : 0
+          const trackPct = Math.round(30 + (row.matches / maxMatches) * 70)
           return <div
             key={row.date}
             role="listitem"
@@ -244,10 +259,12 @@ function SessionBarsCard({ timeline, trendDays }: { timeline: DailyStats[]; tren
             className="arena-dash-session-row"
           >
             <strong className="text-slate-200">{dayLabel(row.date)}</strong>
-            <span className="arena-dash-session-track" aria-hidden="true">
-              {row.wins > 0 && <span className="arena-dash-session-win" style={{ width: `${winPct}%` }} />}
-              {row.losses > 0 && <span className="arena-dash-session-loss" style={{ width: `${lossPct}%` }} />}
-              {row.draws > 0 && <span className="arena-dash-session-draw" style={{ width: `${Math.max(0, 100 - winPct - lossPct)}%` }} />}
+            <span className="arena-dash-session-bar-wrap" aria-hidden="true">
+              <span className="arena-dash-session-track" style={{ width: `${trackPct}%` }}>
+                {row.wins > 0 && <span className="arena-dash-session-win" style={{ width: `${winPct}%` }} />}
+                {row.losses > 0 && <span className="arena-dash-session-loss" style={{ width: `${lossPct}%` }} />}
+                {row.draws > 0 && <span className="arena-dash-session-draw" style={{ width: `${Math.max(0, 100 - winPct - lossPct)}%` }} />}
+              </span>
             </span>
             <span className="arena-dash-session-stat">
               <strong className="text-white">{row.win_rate !== null ? `${Math.round(row.win_rate)}%` : "—"}</strong>
@@ -283,6 +300,12 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false }: {
 
   const limit = compact ? 5 : 15
   const visible = compact ? sorted.slice(0, limit) : expanded ? sorted : sorted.slice(0, limit)
+  const hasPartialCoverage = visible.some(row => row.gap !== null && row.reference_coverage < 100)
+  const hasReference = visible.some(row => row.reference_win_rate !== null)
+  const tableNotes = [
+    hasReference ? "紫線＝全体平均" : "",
+    hasPartialCoverage ? "* 全体データがある試合のみで算出" : "",
+  ].filter(Boolean)
 
   if (!rows.length) {
     return <p className="rounded-xl border border-dashed border-white/15 bg-[rgba(9,14,29,0.45)] p-6 text-center text-sm text-muted-foreground">
@@ -362,6 +385,9 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false }: {
                       <span className="text-emerald-400">{row.wins}勝</span>{" "}
                       <span className="text-rose-400">{row.losses}敗</span>
                       <span className="opacity-70 ml-1">({row.matches})</span>
+                      {row.reference_win_rate !== null && (
+                        <span className="opacity-70 ml-1.5">全体{rate(row.reference_win_rate)}</span>
+                      )}
                     </span>
                   </span>
                 </button>
@@ -374,12 +400,21 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false }: {
               </td>
               <td><WinRateCell row={row} /></td>
               <td className="arena-col-desktop text-muted-foreground">{rate(row.reference_win_rate)}</td>
-              <td><GapPill row={row} /></td>
+              <td>
+                <div className="flex items-center justify-between gap-1.5">
+                  <GapPill row={row} />
+                  {onSelect && <ChevronRight aria-hidden="true" className="arena-pro-row-chevron" />}
+                </div>
+              </td>
             </tr>
           })}
         </tbody>
       </table>
     </div>
+
+    {tableNotes.length > 0 && (
+      <p className="arena-dash-table-note">{tableNotes.join(" · ")}</p>
+    )}
 
     {!compact && rows.length > limit && (
       <Button variant="outline" size="sm" onClick={() => setExpanded(v => !v)}>
@@ -450,6 +485,7 @@ export default function PlayerAnalysis({
   matchType,
   recentBattles = [],
   onNavigateTab,
+  onOpenBattles,
   onSummaryMeta,
 }: {
   playerTag: string
@@ -459,6 +495,7 @@ export default function PlayerAnalysis({
   matchType: string
   recentBattles?: RecentBattlePreview[]
   onNavigateTab: (tab: DashboardTab) => void
+  onOpenBattles?: () => void
   onSummaryMeta?: (meta: { brawlerCount: number; matchCount: number }) => void
 }) {
   useBrawlerCatalog()
@@ -525,12 +562,14 @@ export default function PlayerAnalysis({
     }
   }
 
-  // Pick smart positive highlight (fallback from strengths -> top positive-gap brawler so no empty void!)
-  const topStrength = data?.strengths[0] ?? data?.characters
-    .filter(c => c.matches >= 3 && (c.gap !== null ? c.gap > 0 : (c.win_rate ?? 0) >= 55))
-    .sort((a, b) => (b.gap ?? (b.win_rate ?? 0) - 50) - (a.gap ?? (a.win_rate ?? 0) - 50) || b.matches - a.matches)[0] ?? null
-  const topPractice = data?.practice[0] ?? null
-  const topEnemy = data?.opponents[0] ?? null
+  // Pick highlights with strict thresholds so neutral/winning records are never mislabeled
+  const topStrength = data?.strengths.find(c => c.win_rate !== null && c.win_rate >= 55 && (c.gap === null || c.gap >= 0))
+    ?? data?.characters
+      .filter(c => c.matches >= 3 && c.win_rate !== null && c.win_rate >= 55 && (c.gap === null || c.gap >= 0))
+      .sort((a, b) => (b.gap ?? (b.win_rate ?? 0) - 50) - (a.gap ?? (a.win_rate ?? 0) - 50) || (b.win_rate ?? 0) - (a.win_rate ?? 0) || b.matches - a.matches)[0]
+    ?? null
+  const topPractice = data?.practice.find(c => (c.win_rate !== null && c.win_rate < 50) || (c.gap !== null && c.gap <= -5)) ?? null
+  const topEnemy = data?.opponents.find(c => c.win_rate !== null && c.win_rate < 50) ?? null
 
   const hasContextFilter = hero !== "all" || mode !== "all" || map !== "all"
 
@@ -688,7 +727,6 @@ export default function PlayerAnalysis({
 
                   {topEnemy && (() => {
                     const info = getBrawlerInfo(topEnemy.label)
-                    const lossRate = topEnemy.decided ? (topEnemy.losses / topEnemy.decided) * 100 : null
                     return <button type="button" onClick={() => onNavigateTab("pairs")} className="arena-dash-highlight is-warn">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <Avatar className="size-9 shrink-0 rounded-lg border border-rose-400/35">
@@ -701,7 +739,7 @@ export default function PlayerAnalysis({
                             警戒相手：敵の{info.nameJa}
                           </div>
                           <div className="text-[11px] text-muted-foreground tabular-nums truncate">
-                            {topEnemy.wins}勝 {topEnemy.losses}敗{lossRate !== null ? ` · 敗北率 ${lossRate.toFixed(0)}%` : ""}
+                            {topEnemy.wins}勝 {topEnemy.losses}敗 · 対戦勝率
                           </div>
                         </div>
                       </div>
@@ -718,8 +756,8 @@ export default function PlayerAnalysis({
 
                 {recentBattles.length > 0 && (
                   <div className="mt-auto pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-                    <span className="text-xs text-muted-foreground tabular-nums">直近の試合記録 {recentBattles.length}件</span>
-                    <button type="button" onClick={() => onNavigateTab("battles")} className="arena-dash-link-btn">
+                    <span className="text-xs text-muted-foreground tabular-nums">最新バトル履歴 {recentBattles.length}件</span>
+                    <button type="button" onClick={() => (onOpenBattles ?? (() => onNavigateTab("battles")))()} className="arena-dash-link-btn">
                       バトル履歴を見る →
                     </button>
                   </div>

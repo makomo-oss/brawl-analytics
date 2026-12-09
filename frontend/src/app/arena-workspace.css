@@ -905,12 +905,12 @@ html.dark {
 
 .arena-dash-donut-row { display: flex; align-items: center; gap: 20px; }
 .arena-dash-donut {
-  width: 108px; height: 108px; border-radius: 50%; flex-shrink: 0;
+  width: 116px; height: 116px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center;
   box-shadow: 0 0 20px rgba(16, 185, 129, 0.13);
 }
 .arena-dash-donut-inner {
-  width: 76px; height: 76px; border-radius: 50%; background: #0c152b;
+  width: 82px; height: 82px; border-radius: 50%; background: #0c152b;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .arena-dash-donut-inner strong { font-size: 19px; font-weight: 900; line-height: 1.1; }
@@ -938,6 +938,9 @@ html.dark {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font-size: 11.5px; font-weight: 700; color: #9db0d4;
 }
+.arena-dash-form-dir {
+  font-size: 10.5px; font-weight: 600; color: #7c8fb4; margin-left: 6px;
+}
 .arena-dash-form-dots {
   display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px;
 }
@@ -948,8 +951,12 @@ html.dark {
 .arena-dash-fdot.is-w { background: rgba(16, 185, 129, 0.22); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.42); }
 .arena-dash-fdot.is-l { background: rgba(244, 63, 94, 0.2); color: #fb7185; border: 1px solid rgba(251, 113, 133, 0.42); }
 .arena-dash-fdot.is-d { background: rgba(255, 206, 0, 0.16); color: #ffe359; border: 1px solid rgba(255, 206, 0, 0.4); }
+.arena-dash-fdot.is-latest {
+  position: relative;
+  box-shadow: 0 0 0 1.5px rgba(255, 206, 0, 0.72), 0 2px 8px rgba(255, 206, 0, 0.18);
+}
 
-.arena-dash-sessions { display: flex; flex-direction: column; gap: 2px; margin: auto 0; }
+.arena-dash-sessions { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .arena-dash-session-row {
   width: 100%; border-radius: 9px;
   padding: 9px 6px;
@@ -958,8 +965,12 @@ html.dark {
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 .arena-dash-session-row:last-child { border-bottom: 0; }
+.arena-dash-session-bar-wrap {
+  display: flex; align-items: center; width: 100%; height: 9px;
+  border-radius: 999px; background: rgba(30, 41, 59, 0.45); overflow: hidden;
+}
 .arena-dash-session-track {
-  height: 9px; border-radius: 999px; background: #1e293b; overflow: hidden; display: flex;
+  height: 100%; border-radius: 999px; background: #1e293b; overflow: hidden; display: flex;
 }
 .arena-dash-session-win { background: linear-gradient(90deg, #059669, #34d399); }
 .arena-dash-session-loss { background: linear-gradient(90deg, #e11d48, #fb7185); }
@@ -982,6 +993,11 @@ html.dark {
 }
 .arena-pro-name-btn:disabled { cursor: default; }
 .arena-pro-name-btn:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; border-radius: 6px; }
+.arena-pro-row-chevron {
+  width: 14px; height: 14px; color: #64748b; flex-shrink: 0;
+  transition: color 140ms ease, transform 140ms ease;
+}
+.arena-dash-table-note { font-size: 11px; color: #8496ba; line-height: 1.4; margin: 2px 0 0; }
 .arena-mobile-record { display: none; font-size: 11px; color: #9db0d4; margin-top: 1px; }
 .arena-dash-wr-cell { display: flex; flex-direction: column; gap: 4px; }
 .arena-dash-minibar {
@@ -1002,6 +1018,7 @@ html.dark {
 .arena-dash-pill.is-loss { background: rgba(244, 63, 94, 0.16); color: #fb7185; border: 1px solid rgba(251, 113, 133, 0.34); }
 .arena-dash-pill.is-mid { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.34); }
 .arena-dash-pill.is-draw { background: rgba(255, 206, 0, 0.14); color: #ffe359; border: 1px solid rgba(255, 206, 0, 0.34); }
+.arena-dash-pill.is-neutral { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.28); }
 
 .arena-dash-highlight {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -1091,6 +1108,7 @@ body:has(.arena-workspace, .arena-home) [data-slot="select-item"][data-highlight
   .arena-dash-link-btn:hover { text-decoration: underline; }
   .arena-dash-highlight:hover { background: rgba(22, 34, 66, 0.78); border-color: rgba(255, 206, 0, 0.4); }
   .arena-pro-table tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+  .arena-pro-table tbody tr:hover .arena-pro-row-chevron { color: #ffe359; transform: translateX(2px); }
   .arena-pro-name-btn:not(:disabled):hover { color: #ffe359; }
   .arena-battle-summary:not(:disabled):hover { background: rgba(255, 255, 255, 0.03); }
   .arena-roster-card:hover { border-color: rgba(255, 206, 0, 0.55); transform: translateY(-2px); }
@@ -1185,7 +1203,7 @@ body:has(.arena-workspace, .arena-home) [data-slot="select-item"][data-highlight
 
 @media(prefers-reduced-motion:reduce) {
   .arena-workspace, .arena-workspace * { animation: none !important; transition: none !important; }
-  .arena-jewel-card:hover, .arena-tier-chip:hover, .arena-tier-quickcard:hover, .arena-tier-quickcard:hover .arena-tier-quickcard-arrow, .arena-map-browse-card:hover, .arena-map-browse-card:hover .arena-map-preview-img, .arena-roster-card:hover { transform: none !important; }
+  .arena-jewel-card:hover, .arena-tier-chip:hover, .arena-tier-quickcard:hover, .arena-tier-quickcard:hover .arena-tier-quickcard-arrow, .arena-pro-table tbody tr:hover .arena-pro-row-chevron, .arena-map-browse-card:hover, .arena-map-browse-card:hover .arena-map-preview-img, .arena-roster-card:hover { transform: none !important; }
 }
 
 @media(max-width:1024px) {
@@ -1302,6 +1320,12 @@ body:has(.arena-workspace, .arena-home) [data-slot="select-item"][data-highlight
   .arena-kpi-box:nth-child(odd) { border-left: 0; padding-left: 0; }
   .arena-rank-emblem-box { width: 54px; height: 54px; border-radius: 12px; }
   .arena-dash-nav { padding: 7px 8px; gap: 7px; }
+  .arena-dash-tablist {
+    padding-inline-end: 24px;
+    mask: linear-gradient(to right, black calc(100% - 26px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 26px), transparent 100%);
+    mask-image: linear-gradient(to right, black calc(100% - 26px), transparent 100%);
+  }
   .arena-dash-tab { min-block-size: 38px; padding: 6px 10px; font-size: 12px; }
   .arena-dash-scope-controls { width: 100%; justify-content: space-between; }
   .arena-dash-filter-drawer { grid-template-columns: 1fr; }

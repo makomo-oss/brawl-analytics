@@ -391,7 +391,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
             finalTag = formattedTag
             setPlayerTag(formattedTag)
           } else {
-            setErrorMsg(`「${rawInput}」の検索に失敗しました。時間をおいて再試行するか、プレイヤータグ（例: #V99J0CCV8）をお試しください。`)
+            setErrorMsg(`「${rawInput}」の検索に失敗しました。時間をおいて再試行するか、# から始まるプレイヤータグ（英数字）をお試しください。`)
             return
           }
         }
@@ -426,7 +426,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           if (fellBackFromNameSearch) {
             setNoMatchNotice({ target: "player", query: rawInput })
           } else {
-            setErrorMsg("そのプレイヤーIDは存在しません。プレイヤー名で検索したい場合は、まずゲーム内プロフィールに表示される # から始まるプレイヤータグ（例: #V99J0CCV8）で検索してください。")
+            setErrorMsg("そのプレイヤーIDは存在しません。プレイヤー名で検索したい場合は、まずゲーム内プロフィールに表示される # から始まるプレイヤータグ（英数字）で検索してください。")
           }
         } else {
           const error: unknown = await res.json().catch(() => null)
@@ -544,7 +544,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
             finalTag = formattedTag
             setClubInput(formattedTag)
           } else {
-            setErrorMsg(`「${rawInput}」のクラブ検索に失敗しました。時間をおいて再試行するか、クラブタグ（例: #2YRPU8RVV）をお試しください。`)
+            setErrorMsg(`「${rawInput}」のクラブ検索に失敗しました。時間をおいて再試行するか、# から始まるクラブタグ（英数字）をお試しください。`)
             return
           }
         }
@@ -578,7 +578,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           if (fellBackFromClubNameSearch) {
             setNoMatchNotice({ target: "club", query: rawInput })
           } else {
-            setErrorMsg("そのクラブは見つかりませんでした。クラブタグ（例: #2YRPU8RVV）をご確認ください。")
+            setErrorMsg("そのクラブは見つかりませんでした。# から始まるクラブタグ（英数字）をご確認ください。")
           }
         } else {
           setErrorMsg("クラブデータの取得に失敗しました。")
@@ -1194,6 +1194,10 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
             matchType={analysisType}
             recentBattles={data.recent_battles || []}
             onNavigateTab={setActiveTab}
+            onOpenBattles={() => {
+              setBattleTab(analysisType === "gachi" ? "ranked" : analysisType === "normal" ? "normal" : "all")
+              setActiveTab("battles")
+            }}
             onSummaryMeta={setAnalysisMeta}
           />
 

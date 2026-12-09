@@ -193,10 +193,7 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
 
     <div className="arena-dash-form-box">
       <div className="arena-dash-form-head">
-        <span className="inline-flex items-center gap-1.5">
-          <span>直近{scopedBattles.length > 0 ? `${scopedBattles.length}試合` : ""}のフォーム</span>
-          {scopedBattles.length > 0 && <span className="arena-dash-form-dir">左が最新</span>}
-        </span>
+        <span>直近{scopedBattles.length > 0 ? `${scopedBattles.length}試合` : ""}のフォーム</span>
         {scopedBattles.length > 0 && (
           <span>
             <strong className="text-emerald-400">{formWins}勝</strong>{" "}
@@ -204,19 +201,22 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
           </span>
         )}
       </div>
-      {scopedBattles.length > 0 ? (
-        <div className="arena-dash-form-dots" role="list" aria-label="直近試合の勝敗フォーム（左が最新）">
-          {scopedBattles.map((battle, index) => {
+      {scopedBattles.length > 0 ? (() => {
+        const orderedFormBattles = [...scopedBattles].reverse()
+        return <div className="arena-dash-form-dots" role="list" aria-label="直近試合の勝敗フォーム">
+          {orderedFormBattles.map((battle, index) => {
+            const isLatest = index === orderedFormBattles.length - 1
+            const matchesAgo = orderedFormBattles.length - 1 - index
             const code = battle.result === "victory" ? "W" : battle.result === "defeat" ? "L" : "D"
             const cls = battle.result === "victory" ? "is-w" : battle.result === "defeat" ? "is-l" : "is-d"
             const heroName = battle.hero ? getBrawlerInfo(battle.hero).nameJa : ""
-            const tip = `${index === 0 ? "最新" : `${index + 1}試合前`}: ${battle.result === "victory" ? "勝利" : battle.result === "defeat" ? "敗北" : "引き分け"}${heroName ? ` · ${heroName}` : ""}${battle.mode ? ` (${translateMode(battle.mode)})` : ""}`
-            return <span key={`${battle.time || "b"}-${index}`} role="listitem" title={tip} className={`arena-dash-fdot ${cls}${index === 0 ? " is-latest" : ""}`}>
+            const tip = `${isLatest ? "最新" : `${matchesAgo + 1}試合前`}: ${battle.result === "victory" ? "勝利" : battle.result === "defeat" ? "敗北" : "引き分け"}${heroName ? ` · ${heroName}` : ""}${battle.mode ? ` (${translateMode(battle.mode)})` : ""}`
+            return <span key={`${battle.time || "b"}-${index}`} role="listitem" title={tip} className={`arena-dash-fdot ${cls}${isLatest ? " is-latest" : ""}`}>
               {code}
             </span>
           })}
         </div>
-      ) : (
+      })() : (
         <p className="text-xs text-muted-foreground">表示できる直近の試合フォームがありません。</p>
       )}
     </div>

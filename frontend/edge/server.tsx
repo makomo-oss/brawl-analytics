@@ -85,6 +85,13 @@ function generalNodes(page: RuntimePage, url: string, name: string, description:
     const guide = getGuideBySlug(page.slug)
     if (guide) {
       const articleId = `${url}#article`
+      const sectionImages = guide.sections
+        .map(section => section.image?.src)
+        .filter((src): src is string => Boolean(src))
+        .map(src => (src.startsWith("http") ? src : `${SITE_URL}${src}`))
+      const articleImages = sectionImages.length > 0
+        ? Array.from(new Set([...sectionImages, `${SITE_URL}/icon-512.png`]))
+        : `${SITE_URL}/icon-512.png`
       Object.assign(webPage, { datePublished: guide.publishedAt, dateModified: guide.updatedAt, mainEntity: reference(articleId) })
       nodes.push({
         "@type": "Article",
@@ -99,7 +106,7 @@ function generalNodes(page: RuntimePage, url: string, name: string, description:
         isPartOf: reference(SITE_ID),
         about: reference(GAME_ID),
         mainEntityOfPage: reference(url),
-        image: `${SITE_URL}/icon-512.png`,
+        image: articleImages,
       })
       nodes.push({
         "@type": "BreadcrumbList",

@@ -4,8 +4,9 @@ import { useState } from "react"
 import Link from "@/components/document-link"
 import Image from "next/image"
 import { getModeIconUrl, translateMode } from "@/lib/translations"
-import { ArrowLeft, ArrowRight, BarChart3, MapPin, Swords, TrendingUp, TrendingDown, Trophy, Users } from "lucide-react"
+import { ArrowLeft, ArrowRight, BarChart3, BookOpen, MapPin, Swords, TrendingUp, TrendingDown, Trophy, Users } from "lucide-react"
 import type { BrawlerPageData, Cohort, CohortData, ConditionRow, PairRow } from "@/lib/brawler-page-data"
+import { getBrawlerEditorial } from "@/lib/brawler-editorial"
 import { conditionPath, MODE_SLUGS } from "@/lib/condition-pages"
 import DocumentLink from "@/components/document-link"
 import { brawlerSummary } from "@/lib/page-insights"
@@ -148,6 +149,8 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
   const visibleCohorts: readonly Cohort[] = availableCohorts.length > 0 ? availableCohorts : ["global"]
   const [selected, setSelected] = useState<Cohort>(visibleCohorts[0])
   const activeCohort: Cohort = visibleCohorts.includes(selected) ? selected : visibleCohorts[0]
+  const editorial = getBrawlerEditorial(data.slug)
+  const summary = brawlerSummary(data)
   return <div className="arena-workspace arena-detail max-w-7xl mx-auto space-y-4 sm:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
     <nav aria-label="パンくず" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <Link href="/" className="hover:text-primary">ホーム</Link><span aria-hidden="true">/</span>
@@ -182,10 +185,46 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
     {visibleCohorts.map(type => <section key={type} role={visibleCohorts.length > 1 ? "tabpanel" : undefined} id={`${type}-panel`} aria-labelledby={visibleCohorts.length > 1 ? `${type}-tab` : undefined} hidden={visibleCohorts.length > 1 && activeCohort !== type}>
       <StatsPanel data={data.cohorts[type]} />
     </section>)}
-    {brawlerSummary(data) && (
+    {summary && (
       <section aria-labelledby="brawler-summary-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-2 min-w-0">
         <h2 id="brawler-summary-title" className="font-bold text-base sm:text-lg text-zinc-100">{data.nameJa}の評価サマリー</h2>
-        <DataSummary summary={brawlerSummary(data)} />
+        <DataSummary summary={summary} />
+      </section>
+    )}
+    {editorial && (
+      <section aria-labelledby="brawler-editorial-title" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 backdrop-blur-md p-4 sm:p-6 space-y-4 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="brawler-editorial-title" className="font-bold text-base sm:text-lg text-zinc-100 flex items-center gap-2">
+            <span className="rounded-lg bg-primary/10 p-2"><BookOpen aria-hidden="true" className="w-5 h-5 text-primary" /></span>
+            <span>{data.nameJa}の立ち回り・特徴・対策ガイド</span>
+          </h2>
+          <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+            {editorial.role}
+          </span>
+        </div>
+        <p className="text-sm leading-relaxed text-zinc-200">{editorial.overview}</p>
+        <div className="space-y-2">
+          <h3 className="text-xs font-bold tracking-wide text-zinc-300">主な強み</h3>
+          <ul className="space-y-1.5 text-sm leading-relaxed text-muted-foreground list-disc pl-5">
+            {editorial.strengths.map(point => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3.5 space-y-1.5">
+            <h3 className="text-xs font-bold text-cyan-400">立ち回りのコツ</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">{editorial.playstyle}</p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3.5 space-y-1.5">
+            <h3 className="text-xs font-bold text-purple-400">ピック・編成の目安</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">{editorial.draftTip}</p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/40 p-3.5 space-y-1.5">
+            <h3 className="text-xs font-bold text-orange-400">対策・弱点</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">{editorial.counterplay}</p>
+          </div>
+        </div>
       </section>
     )}
     {data.relatedBrawlers && data.relatedBrawlers.length > 0 && (

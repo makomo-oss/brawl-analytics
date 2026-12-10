@@ -79,6 +79,25 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
           <h2 id={`${section.id}-heading`} className="font-extrabold text-lg sm:text-xl text-zinc-100 leading-snug">
             {section.heading}
           </h2>
+          {section.image && (
+            <figure className="space-y-2 pt-1">
+              <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-zinc-950 shadow-lg">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={section.image.src}
+                  alt={section.image.alt}
+                  width={section.image.width}
+                  height={section.image.height}
+                  loading="lazy"
+                  decoding="async"
+                  className="block w-full h-auto"
+                />
+              </div>
+              <figcaption className="text-xs leading-relaxed text-muted-foreground">
+                {section.image.caption}
+              </figcaption>
+            </figure>
+          )}
           {section.paragraphs.map((paragraph, index) => (
             <p key={index} className={text}>{paragraph}</p>
           ))}

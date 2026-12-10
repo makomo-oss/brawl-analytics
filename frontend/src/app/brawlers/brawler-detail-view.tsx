@@ -5,7 +5,6 @@ import Link from "@/components/document-link"
 import Image from "next/image"
 import { getModeIconUrl, translateMode } from "@/lib/translations"
 import {
-  AlertTriangle,
   ArrowRight,
   BarChart3,
   BookOpen,
@@ -624,25 +623,6 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             </ul>
           </div>
 
-          {editorial.weaknesses && editorial.weaknesses.length > 0 && (
-            <div className="arena-brawler-strengths border-rose-400/15">
-              <h3 className="text-[11px] font-extrabold tracking-wider text-rose-300">主な弱み・注意点</h3>
-              <ul>
-                {editorial.weaknesses.map(point => (
-                  <li key={point} className="flex items-start gap-2 text-[12.5px] leading-relaxed text-[#b6c5e2]">
-                    <span
-                      className="inline-grid place-items-center w-[18px] h-[18px] mt-0.5 rounded-full bg-rose-400/15 border border-rose-400/40 text-rose-300 shrink-0"
-                      aria-hidden="true"
-                    >
-                      <AlertTriangle className="w-2.5 h-2.5" strokeWidth={2.5} />
-                    </span>
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
           <div className="arena-brawler-tips-grid">
             <article className="arena-brawler-tip-card is-playstyle">
               <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-sky-400">
@@ -652,37 +632,25 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.playstyle}</p>
             </article>
             <article className="arena-brawler-tip-card is-draft">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-purple-400">
-                  <Layers aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  ピック・編成の目安
-                </h3>
-                {editorial.draftTipDynamic && editorial.dynamicScopeLabel && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-400/15 text-purple-200 border border-purple-400/25">
-                    {editorial.dynamicScopeLabel}連動
-                  </span>
-                )}
-              </div>
-              {editorial.draftTipDynamic && (
-                <p className="text-[13px] leading-relaxed text-[#dbe5f8] tabular-nums">{editorial.draftTipDynamic}</p>
-              )}
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-purple-400">
+                <Layers aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                ピック・編成の目安
+              </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.draftTip}</p>
+              {editorial.draftTipDynamic && (
+                <p className="text-[12px] leading-relaxed text-[#9fb3d9] tabular-nums pt-1.5 border-t border-white/[0.08]">
+                  {editorial.draftTipDynamic}
+                </p>
+              )}
             </article>
             <article className="arena-brawler-tip-card is-counter">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-orange-400">
-                  <ShieldAlert aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  対策・弱点
-                </h3>
-                {editorial.counterplayDynamic && editorial.dynamicScopeLabel && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-400/15 text-orange-200 border border-orange-400/25">
-                    {editorial.dynamicScopeLabel}連動
-                  </span>
-                )}
-              </div>
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-orange-400">
+                <ShieldAlert aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                対策・弱点
+              </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.counterplay}</p>
               {editorial.counterplayDynamic && (
-                <p className="text-[13px] leading-relaxed text-[#dbe5f8] tabular-nums pt-1 border-t border-white/[0.08]">
+                <p className="text-[12px] leading-relaxed text-[#9fb3d9] tabular-nums pt-1.5 border-t border-white/[0.08]">
                   {editorial.counterplayDynamic}
                 </p>
               )}

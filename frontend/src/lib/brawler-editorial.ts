@@ -1,28 +1,95 @@
+import type { Cohort, CohortData, ConditionRow } from "./brawler-page-data"
+
 export interface BrawlerEditorial {
   role: string
   overview: string
   strengths: string[]
+  weaknesses?: string[]
   playstyle: string
   draftTip: string
   counterplay: string
+  dynamicStats?: boolean
+}
+
+export interface ResolvedBrawlerEditorial extends BrawlerEditorial {
+  draftTipDynamic?: string
+  counterplayDynamic?: string
+  dynamicScopeLabel?: string
+}
+
+const TEAM_3V3_MODES = new Set(["knockout", "bounty", "heist", "brawlBall", "gemGrab", "hotZone"])
+const MIN_STRONG_WEAK_MATCHES = 200
+const MIN_BORDERLINE_MATCHES = 1000
+
+const formatModeWithRate = (row: ConditionRow) => `${row.label}（${row.win_rate.toFixed(1)}%）`
+
+function buildDynamicDraftTip(scopeLabel: string, cohortData: CohortData): string | undefined {
+  const teamModes = cohortData.modes.filter(row => TEAM_3V3_MODES.has(row.id))
+  const strongModes = teamModes
+    .filter(row => row.total_matches >= MIN_STRONG_WEAK_MATCHES && row.win_rate >= 52.0)
+    .sort((a, b) => b.win_rate - a.win_rate || b.total_matches - a.total_matches)
+    .slice(0, 2)
+  const borderlineModes = teamModes
+    .filter(row => row.total_matches >= MIN_BORDERLINE_MATCHES && row.win_rate >= 47.0 && row.win_rate < 50.5)
+    .sort((a, b) => b.total_matches - a.total_matches)
+    .slice(0, 1)
+  const weakModes = teamModes
+    .filter(row => row.total_matches >= MIN_STRONG_WEAK_MATCHES && row.win_rate < 47.0)
+    .sort((a, b) => a.win_rate - b.win_rate || b.total_matches - a.total_matches)
+    .slice(0, 2)
+  const topAllies = cohortData.allies.slice(0, 3)
+
+  const parts: string[] = []
+  if (strongModes.length > 0) {
+    parts.push(
+      `${scopeLabel}データでは${strongModes.map(formatModeWithRate).join("・")}で安定した勝率を出しており、優先して選出しやすい枠です。`,
+    )
+  } else if (teamModes.some(row => row.total_matches >= MIN_STRONG_WEAK_MATCHES)) {
+    parts.push(`${scopeLabel}データではルールごとの勝率差が小さく、マップ相性で選びやすい傾向があります。`)
+  }
+  if (borderlineModes.length > 0) {
+    parts.push(
+      `${borderlineModes.map(formatModeWithRate).join("・")}は採用が多いものの勝率は五分前後にとどまるため、マップや味方編成を見て後出しするのが安全です。`,
+    )
+  }
+  if (weakModes.length > 0) {
+    parts.push(`一方、${weakModes.map(formatModeWithRate).join("・")}では勝率が落ち込みやすく、選出は慎重に判断したいルールです。`)
+  }
+  if (topAllies.length > 0) {
+    parts.push(`編成面では${topAllies.map(row => row.nameJa).join("・")}などと組んだ際の勝率の伸びが目立ちます。`)
+  }
+
+  return parts.length > 0 ? parts.join("") : undefined
+}
+
+function buildDynamicCounterplay(scopeLabel: string, cohortData: CohortData): string | undefined {
+  const topCounters = cohortData.unfavorable.slice(0, 3)
+  if (topCounters.length === 0) return undefined
+  const names = topCounters.map(row => `${row.nameJa}（${row.win_rate.toFixed(1)}%）`).join("・")
+  return `${scopeLabel}の対戦データでは${names}などが対面で苦戦しやすい相手として挙がっています。`
 }
 
 const BRAWLER_EDITORIALS: Record<string, BrawlerEditorial> = {
   brock: {
     role: "長射程マークスマン・壁破壊",
     overview:
-      "着弾時に爆風が広がるロケットと、広範囲の壁を吹き飛ばす必殺技が強みの長射程アタッカーです。見通しのよいマップで先手を取りやすく、地形を壊して味方全体の射線を通す役割も担えます。",
+      "着弾時に爆風と燃焼エリアを残す長射程ロケット「ロックンロケット」と、広範囲の壁を吹き飛ばす必殺技「ロケットレイン」を武器とするスナイパーです。高い単発火力と地形破壊で味方の射線を作る力に優れる一方、耐久力が低くリロードも重いため、常に間合いを管理しながら戦う繊細さが求められます。",
     strengths: [
-      "最大射程付近の爆風判定により、横移動する相手にも当てやすい",
-      "ガジェットや必殺技で敵の隠れる壁を破壊し、盤面を有利に作り替えられる",
-      "燃焼エリアで通路の進行や回復を遅らせ、ライン管理に貢献できる",
+      "最大射程付近の爆風判定が広く、横移動や壁裏の相手にもプレッシャーをかけやすい",
+      "必殺技やスキルで敵の遮蔽物を壊し、味方全体の射線を通す盤面作りができる",
+      "着弾後の燃焼エリアで通路の進行を妨げつつ、相手の自然回復も遅らせられる",
+    ],
+    weaknesses: [
+      "耐久力が低く、距離を詰められると一気に倒されやすい",
+      "弾速が遅いため、素直に撃つと遠距離でも切り返しで避けられやすい",
+      "リロードが遅く、無駄撃ちが続くと自衛や前線維持ができなくなる",
     ],
     playstyle:
-      "弾速自体は速くないため、中距離以遠で相手の退路や壁角を読む置き撃ちが基本です。壁裏に潜む敵や投げキャラを優先して地形ごと崩し、安全圏から有利な撃ち合いを維持しましょう。",
-    draftTip:
-      "開けたマップや賞金稼ぎ・ノックアウト・強奪で早出ししやすい枠です。壁破壊と好相性な他スナイパーと組むと、序盤から射線差で押し切れます。",
+      "弾速が遅いため、中距離で直撃を狙うよりも「最大射程ギリギリの爆風を当てる距離」を保つのが基本です。壁裏の敵や投げキャラを優先して地形ごと崩しつつ、相手により長射程のスナイパーがいる場合や味方に壁を使いたいキャラがいる場合は、壊しすぎない判断も重要になります。リロードが空になると詰められる隙になるため、1発は手元に残す意識で撃ち合いましょう。",
+    draftTip: "壁破壊の恩恵を受けやすい他スナイパーや、前線を支えられる味方と組むと強みが活きます。",
     counterplay:
-      "弾速の遅さを突いて不規則に切り返す動きが有効です。距離を詰められる高機動アサシンや、召喚物で単発ロケットを受け止められるキャラを当てると苦しくなります。",
+      "最大射程付近で横に避け続けると爆風に引っかかりやすいため、「一歩前に踏み込んで中距離に詰める」か「射程外へ引く」動きの方が回避しやすくなります。直線軌道かつ弾速が遅い点を突いて切り返しで弾を消費させ、リロードの隙にラインを上げましょう。必殺技は壁ごと吹き飛ばされるため、壁裏に逃げ込まない意識も大切です。",
+    dynamicStats: true,
   },
   rico: {
     role: "反射弾ミッド・壁マップ特化",
@@ -494,4 +561,22 @@ export const EDITORIAL_BRAWLER_COUNT = Object.keys(BRAWLER_EDITORIALS).length
 
 export function getBrawlerEditorial(slug: string): BrawlerEditorial | null {
   return Object.hasOwn(BRAWLER_EDITORIALS, slug) ? BRAWLER_EDITORIALS[slug] : null
+}
+
+export function resolveBrawlerEditorial(
+  slug: string,
+  cohort: Cohort,
+  cohortData: CohortData,
+): ResolvedBrawlerEditorial | null {
+  const editorial = getBrawlerEditorial(slug)
+  if (!editorial) return null
+  if (!editorial.dynamicStats) return editorial
+
+  const scopeLabel = cohort === "global" ? "全体" : "ガチバトル（エリート以上）"
+  return {
+    ...editorial,
+    draftTipDynamic: buildDynamicDraftTip(scopeLabel, cohortData),
+    counterplayDynamic: buildDynamicCounterplay(scopeLabel, cohortData),
+    dynamicScopeLabel: scopeLabel,
+  }
 }

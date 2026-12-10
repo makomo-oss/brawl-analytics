@@ -5,6 +5,7 @@ import Link from "@/components/document-link"
 import Image from "next/image"
 import { getModeIconUrl, translateMode } from "@/lib/translations"
 import {
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   BookOpen,
@@ -23,7 +24,7 @@ import {
   Users,
 } from "lucide-react"
 import type { BrawlerPageData, Cohort, CohortData, ConditionRow, PairRow } from "@/lib/brawler-page-data"
-import { getBrawlerEditorial } from "@/lib/brawler-editorial"
+import { resolveBrawlerEditorial } from "@/lib/brawler-editorial"
 import { conditionPath, MODE_SLUGS } from "@/lib/condition-pages"
 import DocumentLink from "@/components/document-link"
 import { brawlerSummary } from "@/lib/page-insights"
@@ -406,7 +407,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
   const activeCohort: Cohort = visibleCohorts.includes(selected) ? selected : visibleCohorts[0]
   const activeCohortData = data.cohorts[activeCohort]
   const activeStats = activeCohortData.stats
-  const editorial = getBrawlerEditorial(data.slug)
+  const editorial = resolveBrawlerEditorial(data.slug, activeCohort, activeCohortData)
   const summary = brawlerSummary(data)
   const hasAnyPairs =
     activeCohortData.favorable.length > 0 || activeCohortData.unfavorable.length > 0 || activeCohortData.allies.length > 0
@@ -623,6 +624,25 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             </ul>
           </div>
 
+          {editorial.weaknesses && editorial.weaknesses.length > 0 && (
+            <div className="arena-brawler-strengths border-rose-400/15">
+              <h3 className="text-[11px] font-extrabold tracking-wider text-rose-300">主な弱み・注意点</h3>
+              <ul>
+                {editorial.weaknesses.map(point => (
+                  <li key={point} className="flex items-start gap-2 text-[12.5px] leading-relaxed text-[#b6c5e2]">
+                    <span
+                      className="inline-grid place-items-center w-[18px] h-[18px] mt-0.5 rounded-full bg-rose-400/15 border border-rose-400/40 text-rose-300 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <AlertTriangle className="w-2.5 h-2.5" strokeWidth={2.5} />
+                    </span>
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="arena-brawler-tips-grid">
             <article className="arena-brawler-tip-card is-playstyle">
               <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-sky-400">
@@ -632,18 +652,40 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.playstyle}</p>
             </article>
             <article className="arena-brawler-tip-card is-draft">
-              <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-purple-400">
-                <Layers aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                ピック・編成の目安
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-purple-400">
+                  <Layers aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  ピック・編成の目安
+                </h3>
+                {editorial.draftTipDynamic && editorial.dynamicScopeLabel && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-400/15 text-purple-200 border border-purple-400/25">
+                    {editorial.dynamicScopeLabel}連動
+                  </span>
+                )}
+              </div>
+              {editorial.draftTipDynamic && (
+                <p className="text-[13px] leading-relaxed text-[#dbe5f8] tabular-nums">{editorial.draftTipDynamic}</p>
+              )}
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.draftTip}</p>
             </article>
             <article className="arena-brawler-tip-card is-counter">
-              <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-orange-400">
-                <ShieldAlert aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                対策・弱点
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-orange-400">
+                  <ShieldAlert aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  対策・弱点
+                </h3>
+                {editorial.counterplayDynamic && editorial.dynamicScopeLabel && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-400/15 text-orange-200 border border-orange-400/25">
+                    {editorial.dynamicScopeLabel}連動
+                  </span>
+                )}
+              </div>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.counterplay}</p>
+              {editorial.counterplayDynamic && (
+                <p className="text-[13px] leading-relaxed text-[#dbe5f8] tabular-nums pt-1 border-t border-white/[0.08]">
+                  {editorial.counterplayDynamic}
+                </p>
+              )}
             </article>
           </div>
         </section>

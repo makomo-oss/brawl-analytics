@@ -116,6 +116,9 @@ function WinRateCell({ row }: { row: Stats }) {
       <div className={`arena-dash-minibar-fill ${positive ? "is-pos" : "is-neg"}`} style={{ width: `${fillPct}%` }} />
       {refPct !== null && <div className="arena-dash-minibar-mark" style={{ left: `${refPct}%` }} />}
     </div>
+    {row.reference_win_rate !== null && (
+      <span className="arena-mobile-ref-label">全体 {rate(row.reference_win_rate)}</span>
+    )}
   </div>
 }
 
@@ -222,7 +225,7 @@ function DonutPulseCard({ data, recentBattles, matchType }: {
             {bestMode ? (
               <strong className="text-sky-300" title={`${translateMode(bestMode.label)} ${rate(bestMode.win_rate)} (${bestMode.wins}勝${bestMode.losses}敗)`}>
                 {translateMode(bestMode.label)} <span className="text-white">{Math.round(bestMode.win_rate ?? 0)}%</span>
-                <span className="text-[11px] font-semibold text-muted-foreground ml-1">({bestMode.wins}勝{bestMode.losses}敗)</span>
+                <span className="text-xs sm:text-[11px] font-semibold text-muted-foreground ml-1">({bestMode.wins}勝{bestMode.losses}敗)</span>
               </strong>
             ) : (
               <strong className="text-muted-foreground">—</strong>
@@ -324,7 +327,7 @@ function SessionBarsCard({ timeline, trendDays }: { timeline: DailyStats[]; tren
               </span>
               <span className="arena-dash-session-stat">
                 <strong className="text-white">{row.win_rate !== null ? `${Math.round(row.win_rate)}%` : "—"}</strong>
-                <span className="ml-1 text-[11px] text-muted-foreground">
+                <span className="ml-1 text-xs sm:text-[11px] text-muted-foreground">
                   <span className="text-emerald-400/90">{row.wins}勝</span>{" "}
                   <span className="text-rose-400/90">{row.losses}敗</span>{" "}
                   <span className="opacity-75">({row.matches}戦)</span>
@@ -491,12 +494,12 @@ function CoachingSection({ data, onFocusRow, onNavigateTab }: {
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-sm font-black text-white truncate">{info.nameJa}</span>
+                      <span className="text-[15px] sm:text-sm font-black text-white truncate">{info.nameJa}</span>
                       <span className="arena-sample-tag">
                         {row.matches >= 10 ? `${row.matches}戦` : `${row.matches}戦·参考`}
                       </span>
                     </div>
-                    <div className="text-[11.5px] font-semibold text-muted-foreground mt-0.5">
+                    <div className="text-[12.5px] sm:text-[11.5px] font-semibold text-muted-foreground mt-0.5">
                       <strong className="text-emerald-400">{row.wins}勝</strong>{" "}
                       <strong className="text-rose-400">{row.losses}敗</strong>
                       {row.draws > 0 ? ` ${row.draws}分` : ""} ({row.matches}戦)
@@ -504,7 +507,7 @@ function CoachingSection({ data, onFocusRow, onNavigateTab }: {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[15px] font-black text-emerald-400">{rate(row.win_rate)}</span>
+                  <span className="text-[16px] sm:text-[15px] font-black text-emerald-400">{rate(row.win_rate)}</span>
                   <GapPill row={row} />
                 </div>
               </div>
@@ -581,16 +584,16 @@ function CoachingSection({ data, onFocusRow, onNavigateTab }: {
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-sm font-black text-white leading-snug">{title}</span>
+                      <span className="text-[15px] sm:text-sm font-black text-white leading-snug">{title}</span>
                       {row.map && row.mode && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/10 text-[10.5px] font-bold text-slate-300 whitespace-nowrap shrink-0">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/10 text-[11.5px] sm:text-[10.5px] font-bold text-slate-300 whitespace-nowrap shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={getModeIconUrl(row.mode)} alt="" className="w-3 h-3 object-contain" onError={e => { e.currentTarget.style.display = "none" }} />
+                          <img src={getModeIconUrl(row.mode)} alt="" className="w-3.5 h-3.5 sm:w-3 sm:h-3 object-contain" onError={e => { e.currentTarget.style.display = "none" }} />
                           <span>{translateMode(row.mode)}</span>
                         </span>
                       )}
                     </div>
-                    <div className="text-[11.5px] font-semibold text-muted-foreground mt-0.5">
+                    <div className="text-[12.5px] sm:text-[11.5px] font-semibold text-muted-foreground mt-0.5">
                       <strong className="text-emerald-400">{row.wins}勝</strong>{" "}
                       <strong className="text-rose-400">{row.losses}敗</strong>
                       {row.draws > 0 ? ` ${row.draws}分` : ""} ({row.matches}戦)
@@ -598,7 +601,7 @@ function CoachingSection({ data, onFocusRow, onNavigateTab }: {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={`text-[15px] font-black ${wrColor}`}>{rate(row.win_rate)}</span>
+                  <span className={`text-[16px] sm:text-[15px] font-black ${wrColor}`}>{rate(row.win_rate)}</span>
                   <GapPill row={row} />
                 </div>
               </div>
@@ -612,7 +615,7 @@ function CoachingSection({ data, onFocusRow, onNavigateTab }: {
             <button
               type="button"
               onClick={() => setShowAllPractice(v => !v)}
-              className="arena-dash-link-btn self-start text-[11.5px]"
+              className="arena-dash-link-btn self-start text-[13px] sm:text-[11.5px]"
             >
               {showAllPractice ? "3件に戻す" : `残り${practiceItems.length - 3}件を表示`}
             </button>
@@ -659,22 +662,22 @@ function SynergySpotlightCard({ allies, opponents, onNavigateTab }: {
     <div className="flex flex-col gap-3 flex-1">
       <div className="arena-synergy-box is-ally">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-black text-emerald-400">味方にいると好調 TOP3</span>
+          <span className="text-[13.5px] sm:text-xs font-black text-emerald-400">味方にいると好調 TOP3</span>
           <span className="arena-dash-pill is-win">味方チーム</span>
         </div>
         {topAllies.length > 0 ? (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2 sm:gap-1.5">
             {topAllies.map(row => {
               const info = getBrawlerInfo(row.label)
               return <div key={row.id} className="arena-synergy-row" title={evidenceTip(row)}>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Avatar className="size-7 shrink-0 rounded-lg border border-white/15">
+                <div className="flex items-center gap-2.5 sm:gap-2 min-w-0">
+                  <Avatar className="size-10 sm:size-7 shrink-0 rounded-lg border border-white/15">
                     <AvatarImage src={info.imageUrl} alt="" />
                     <AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-extrabold text-white truncate">{info.nameJa}</div>
-                    <div className="text-[11px] font-semibold text-muted-foreground">
+                    <div className="text-[15px] sm:text-[13px] font-extrabold text-white truncate">{info.nameJa}</div>
+                    <div className="text-[12.5px] sm:text-[11px] font-semibold text-muted-foreground mt-0.5">
                       <strong className="text-emerald-400">{row.wins}勝</strong>{" "}
                       <strong className="text-rose-400">{row.losses}敗</strong> ({row.matches}戦)
                     </div>
@@ -685,28 +688,28 @@ function SynergySpotlightCard({ allies, opponents, onNavigateTab }: {
             })}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">5対戦以上で勝率55%以上の味方データはまだありません。</p>
+          <p className="text-[13px] sm:text-xs text-muted-foreground">5対戦以上で勝率55%以上の味方データはまだありません。</p>
         )}
       </div>
 
       <div className="arena-synergy-box is-enemy">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-black text-rose-400">敵にいると苦戦 TOP3（BAN検討）</span>
+          <span className="text-[13.5px] sm:text-xs font-black text-rose-400">敵にいると苦戦 TOP3（BAN検討）</span>
           <span className="arena-dash-pill is-loss">敵チーム</span>
         </div>
         {topEnemies.length > 0 ? (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2 sm:gap-1.5">
             {topEnemies.map(row => {
               const info = getBrawlerInfo(row.label)
               return <div key={row.id} className="arena-synergy-row" title={evidenceTip(row)}>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Avatar className="size-7 shrink-0 rounded-lg border border-white/15">
+                <div className="flex items-center gap-2.5 sm:gap-2 min-w-0">
+                  <Avatar className="size-10 sm:size-7 shrink-0 rounded-lg border border-white/15">
                     <AvatarImage src={info.imageUrl} alt="" />
                     <AvatarFallback>{info.nameJa.slice(0, 1)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-extrabold text-white truncate">{info.nameJa}</div>
-                    <div className="text-[11px] font-semibold text-muted-foreground">
+                    <div className="text-[15px] sm:text-[13px] font-extrabold text-white truncate">{info.nameJa}</div>
+                    <div className="text-[12.5px] sm:text-[11px] font-semibold text-muted-foreground mt-0.5">
                       <strong className="text-emerald-400">{row.wins}勝</strong>{" "}
                       <strong className="text-rose-400">{row.losses}敗</strong> ({row.matches}戦)
                     </div>
@@ -717,7 +720,7 @@ function SynergySpotlightCard({ allies, opponents, onNavigateTab }: {
             })}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">5対戦以上で勝率50%未満の苦手相手はまだありません。</p>
+          <p className="text-[13px] sm:text-xs text-muted-foreground">5対戦以上で勝率50%未満の苦手相手はまだありません。</p>
         )}
       </div>
     </div>
@@ -803,16 +806,16 @@ function RecentBattlesPreviewCard({
           >
             <div className="flex items-center justify-between gap-2 min-w-0 w-full">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <Avatar className="size-9 sm:size-10 shrink-0 rounded-lg border border-white/15">
+                <Avatar className="size-10 shrink-0 rounded-lg border border-white/15">
                   <AvatarImage src={heroInfo.imageUrl} alt="" />
                   <AvatarFallback>{heroInfo.nameJa.slice(0, 1)}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[13px] font-black text-white truncate">{heroInfo.nameJa}</span>
+                    <span className="text-[15px] sm:text-[13px] font-black text-white truncate">{heroInfo.nameJa}</span>
                     <span className={`arena-dash-pill ${tone}`}>{resultLabel}</span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground mt-0.5 min-w-0">
+                  <div className="flex items-center gap-1 text-[12.5px] sm:text-[11px] font-semibold text-muted-foreground mt-0.5 min-w-0">
                     {battle.mode && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -831,13 +834,13 @@ function RecentBattlesPreviewCard({
               </div>
               <div className="flex flex-col items-end gap-1 shrink-0">
                 {deltaNode}
-                {timeText && <span className="text-[10.5px] font-semibold text-slate-400">{timeText}</span>}
+                {timeText && <span className="text-xs sm:text-[10.5px] font-semibold text-slate-400">{timeText}</span>}
               </div>
             </div>
 
             {myTeam.length > 0 && (
               <div className="arena-recent-comp" aria-label="3対3編成">
-                <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center gap-1.5 sm:gap-1 min-w-0">
                   {myTeam.map((member, mIdx) => {
                     const mInfo = getBrawlerInfo(member?.brawler || "")
                     const isSelf = Boolean(member?.tag) && normalizeTag(member.tag) === normalizedSelfTag
@@ -848,13 +851,13 @@ function RecentBattlesPreviewCard({
                         src={mInfo.imageUrl}
                         alt={mInfo.nameJa}
                         title={`${isSelf ? "自分" : "味方"}: ${mInfo.nameJa}`}
-                        className={`w-6 h-6 rounded-md object-cover bg-slate-900 border ${isSelf ? "border-[#ffce00] ring-1 ring-[#ffce00]/45" : "border-sky-400/45"}`}
+                        className={`w-7 h-7 sm:w-6 sm:h-6 rounded-md object-cover bg-slate-900 border ${isSelf ? "border-[#ffce00] ring-1 ring-[#ffce00]/45" : "border-sky-400/45"}`}
                       />
                     )
                   })}
                 </div>
-                <span className="font-mono text-[10px] font-black tracking-wider text-slate-400 shrink-0">VS</span>
-                <div className="flex items-center gap-1 min-w-0">
+                <span className="font-mono text-[11px] sm:text-[10px] font-black tracking-wider text-slate-400 shrink-0">VS</span>
+                <div className="flex items-center gap-1.5 sm:gap-1 min-w-0">
                   {enemyTeam.map((member, eIdx) => {
                     const eInfo = getBrawlerInfo(member?.brawler || "")
                     return (
@@ -864,7 +867,7 @@ function RecentBattlesPreviewCard({
                         src={eInfo.imageUrl}
                         alt={eInfo.nameJa}
                         title={`敵: ${eInfo.nameJa}`}
-                        className="w-6 h-6 rounded-md object-cover bg-slate-900 border border-rose-400/45"
+                        className="w-7 h-7 sm:w-6 sm:h-6 rounded-md object-cover bg-slate-900 border border-rose-400/45"
                       />
                     )
                   })}
@@ -925,7 +928,7 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false, allowCompac
       <div className="flex flex-wrap items-center justify-between gap-2">
         {compact ? (
           <>
-            <div className="arena-tier-seg-group" role="group" aria-label="並び替え">
+            <div className="arena-tier-seg-group arena-pro-sort-group" role="group" aria-label="並び替え">
               {([
                 ["matches", "使用数順"],
                 ["win_rate", "勝率順"],
@@ -942,12 +945,12 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false, allowCompac
                 </button>
               ))}
             </div>
-            <span className="text-[11px] font-semibold text-muted-foreground tabular-nums">{compactCaption}</span>
+            <span className="text-xs sm:text-[11px] font-semibold text-muted-foreground tabular-nums">{compactCaption}</span>
           </>
         ) : (
           <>
             <span className="text-xs text-muted-foreground tabular-nums">{rows.length}件</span>
-            <div className="arena-tier-seg-group" role="group" aria-label="並び替え">
+            <div className="arena-tier-seg-group arena-pro-sort-group" role="group" aria-label="並び替え">
               {([
                 ["matches", "試合数順"],
                 ["win_rate", "勝率順"],
@@ -969,8 +972,8 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false, allowCompac
       </div>
     )}
 
-    <div className="arena-table-wrap" tabIndex={0} role="region" aria-label="戦績比較テーブル">
-      <table className="arena-pro-table tabular-nums">
+    <div className="arena-table-wrap arena-pro-table-wrap" tabIndex={0} role="region" aria-label="戦績比較テーブル">
+      <table className="arena-pro-table arena-pro-table-stats tabular-nums">
         <thead>
           <tr>
             <th>{dimension === "character" ? "キャラ" : dimension === "mode" ? "モード" : dimension === "map" ? "マップ" : "キャラ × マップ"}</th>
@@ -991,8 +994,8 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false, allowCompac
                 ? translateMode(row.mode)
                 : null
 
-            return <tr key={row.id}>
-              <td>
+            return <tr key={row.id} className="arena-pro-row">
+              <td className="arena-pro-cell-main">
                 <button
                   type="button"
                   disabled={!onSelect}
@@ -1019,14 +1022,12 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false, allowCompac
                         </span>
                       )}
                     </span>
-                    {subtitle && <span className="block text-[11px] text-muted-foreground truncate">{subtitle}</span>}
+                    {subtitle && <span className="block text-xs sm:text-[11px] text-muted-foreground truncate">{subtitle}</span>}
                     <span className="arena-mobile-record">
-                      <span className="text-emerald-400">{row.wins}勝</span>{" "}
-                      <span className="text-rose-400">{row.losses}敗</span>
-                      <span className="opacity-70 ml-1">({row.matches})</span>
-                      {row.reference_win_rate !== null && (
-                        <span className="opacity-70 ml-1.5">全体{rate(row.reference_win_rate)}</span>
-                      )}
+                      <strong className="text-emerald-400">{row.wins}勝</strong>{" "}
+                      <strong className="text-rose-400">{row.losses}敗</strong>
+                      {row.draws > 0 ? ` ${row.draws}分` : ""}
+                      <span className="opacity-80 ml-1">({row.matches}戦)</span>
                     </span>
                   </span>
                 </button>
@@ -1037,9 +1038,9 @@ function ProStatsTable({ rows, dimension, onSelect, compact = false, allowCompac
                 {row.draws > 0 ? ` ${row.draws}分` : ""}
                 <span className="ml-1 opacity-70">({row.matches})</span>
               </td>
-              <td><WinRateCell row={row} /></td>
+              <td className="arena-pro-cell-wr"><WinRateCell row={row} /></td>
               <td className="arena-col-desktop text-muted-foreground">{rate(row.reference_win_rate)}</td>
-              <td>
+              <td className="arena-pro-cell-gap">
                 <div className="flex items-center justify-between gap-1.5">
                   <GapPill row={row} />
                   {onSelect && <ChevronRight aria-hidden="true" className="arena-pro-row-chevron" />}

@@ -2105,3 +2105,754 @@ body:has(.arena-workspace, .arena-home) [data-slot="select-item"][data-highlight
     min-height: 64px;
   }
 }
+
+/* =========================================================
+   BRAWLER DETAIL PAGE (NEO-STARR HYBRID)
+   ========================================================= */
+.arena-brawler-hero {
+  background:
+    radial-gradient(460px 220px at 96% 0%, rgba(255, 206, 0, 0.14), transparent 65%),
+    radial-gradient(380px 220px at 0% 0%, rgba(124, 58, 237, 0.14), transparent 65%),
+    linear-gradient(155deg, rgba(24, 37, 72, 0.96) 0%, rgba(13, 21, 42, 0.98) 100%);
+  border: 1px solid rgba(255, 206, 0, 0.28);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 14px 36px rgba(3, 6, 18, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.arena-brawler-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.arena-brawler-title-wrap {
+  min-width: 0;
+}
+
+.arena-brawler-portrait {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 206, 0, 0.45);
+  background: rgba(9, 14, 29, 0.8);
+  box-shadow: 0 8px 22px rgba(2, 6, 20, 0.5);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.arena-brawler-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffce00;
+}
+
+.arena-brawler-title,
+.arena-detail h1.arena-brawler-title {
+  font-size: clamp(1.35rem, 2.6vw, 2rem);
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+  margin: 0;
+}
+
+.arena-brawler-role {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  background: rgba(255, 206, 0, 0.12);
+  border: 1px solid rgba(255, 206, 0, 0.35);
+  color: #ffe359;
+}
+
+.arena-brawler-cohort-tabs,
+.arena-detail .arena-brawler-cohort-tabs[role="tablist"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(9, 14, 29, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  flex-shrink: 0;
+}
+
+.arena-brawler-cohort-btn,
+.arena-detail .arena-brawler-cohort-btn[role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 38px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b6c5e2;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.arena-brawler-cohort-btn:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: 2px;
+}
+
+.arena-brawler-cohort-btn[aria-selected="true"],
+.arena-detail .arena-brawler-cohort-btn[role="tab"][aria-selected="true"] {
+  background: linear-gradient(180deg, #ffe359 0%, #ffce00 100%);
+  border-color: rgba(255, 245, 190, 0.65);
+  color: #0f1526;
+  box-shadow: 0 3px 12px rgba(255, 206, 0, 0.28);
+}
+
+.arena-brawler-cohort-btn[aria-selected="true"] svg,
+.arena-detail .arena-brawler-cohort-btn[role="tab"][aria-selected="true"] svg {
+  color: #0f1526;
+}
+
+.arena-brawler-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  margin: 0;
+}
+
+.arena-brawler-kpi {
+  padding: 2px 16px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.arena-brawler-kpi:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.arena-brawler-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1.2;
+}
+
+/* Quick Jump Bar (relies on html { scroll-padding-top: 88px; } in arena.css) */
+.arena-brawler-jumpbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 2px 0;
+  min-width: 0;
+}
+
+.arena-brawler-jumpbar::-webkit-scrollbar {
+  display: none;
+}
+
+.arena-brawler-jump-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 32px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 45, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.arena-brawler-jump-chip:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: 2px;
+}
+
+/* Shared Panel & Playstyle Guide */
+.arena-brawler-panel {
+  background: linear-gradient(180deg, rgba(19, 30, 56, 0.92) 0%, rgba(13, 21, 42, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 12px 30px rgba(3, 6, 18, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.arena-brawler-strengths {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(9, 14, 29, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.arena-brawler-strengths > ul,
+ul.arena-brawler-strengths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+}
+
+.arena-brawler-strengths > ul {
+  padding: 0;
+}
+
+.arena-brawler-tips-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.arena-brawler-tip-card {
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: rgba(9, 14, 29, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-left-width: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.arena-brawler-tip-card.is-playstyle { border-left-color: #38bdf8; }
+.arena-brawler-tip-card.is-draft { border-left-color: #a855f7; }
+.arena-brawler-tip-card.is-counter { border-left-color: #fb923c; }
+
+/* Data Analysis Section */
+.arena-brawler-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(14, 22, 44, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  min-width: 0;
+}
+
+.arena-brawler-mini-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(9, 14, 29, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.arena-brawler-mini-seg > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 28px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: #9db0d4;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.arena-brawler-mini-seg > button:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: 2px;
+}
+
+.arena-brawler-mini-seg > button:is([aria-pressed="true"], .is-active) {
+  background: linear-gradient(180deg, #ffe359 0%, #ffce00 100%);
+  color: #0f1526;
+  font-weight: 800;
+}
+
+.arena-brawler-data-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.arena-brawler-data-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.arena-brawler-table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.arena-brawler-table thead th {
+  padding: 0 6px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+  color: #8496ba;
+  white-space: nowrap;
+}
+
+.arena-brawler-table thead th:first-child { padding-left: 0; }
+.arena-brawler-table thead th:last-child { padding-right: 0; }
+
+.arena-brawler-table tbody th,
+.arena-brawler-table tbody td {
+  padding: 10px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  vertical-align: middle;
+}
+
+.arena-brawler-table tbody th:first-child { padding-left: 0; }
+.arena-brawler-table tbody td:last-child { padding-right: 0; }
+
+.arena-brawler-table tbody tr:last-child th,
+.arena-brawler-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.arena-brawler-wrbar {
+  position: relative;
+  width: 72px;
+  height: 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.arena-brawler-wrbar::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.arena-brawler-wrbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.arena-brawler-wrbar-fill.is-high {
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.55) 0%, #34d399 100%);
+}
+
+.arena-brawler-wrbar-fill.is-mid {
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.55) 0%, #7dd3fc 100%);
+}
+
+.arena-brawler-wrbar-fill.is-low {
+  background: linear-gradient(90deg, rgba(251, 113, 133, 0.55) 0%, #fb7185 100%);
+}
+
+.arena-brawler-rule-summary {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.arena-brawler-rule-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(9, 14, 29, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-left-width: 3px;
+  min-width: 0;
+}
+
+.arena-brawler-rule-pill.is-best {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(52, 211, 153, 0.24);
+  border-left-color: #34d399;
+}
+
+.arena-brawler-rule-pill.is-caution {
+  background: rgba(244, 63, 94, 0.08);
+  border-color: rgba(251, 113, 133, 0.24);
+  border-left-color: #fb7185;
+}
+
+.arena-brawler-matchup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.arena-brawler-matchup-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.arena-brawler-matchup-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.arena-brawler-matchup-grid.cols-1 { grid-template-columns: 1fr; }
+
+.arena-brawler-matchup-card {
+  background: linear-gradient(180deg, rgba(19, 30, 56, 0.92) 0%, rgba(13, 21, 42, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-left-width: 3px;
+  border-radius: 15px;
+  padding: 15px 16px;
+  box-shadow: 0 12px 30px rgba(3, 6, 18, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.arena-brawler-matchup-card.is-good { border-left-color: #34d399; }
+.arena-brawler-matchup-card.is-bad { border-left-color: #fb7185; }
+.arena-brawler-matchup-card.is-ally { border-left-color: #a855f7; }
+
+.arena-brawler-pair-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(9, 14, 29, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  text-decoration: none;
+  min-width: 0;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.arena-brawler-pair-row:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: 2px;
+}
+
+.arena-brawler-lift {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(168, 85, 247, 0.32);
+  color: #d8b4fe;
+  margin-left: 5px;
+}
+
+.arena-brawler-meta-foot {
+  font-size: 11.5px;
+  color: #8496ba;
+  line-height: 1.5;
+}
+
+/* Bottom Area: Summary, Related Brawlers + Nav, NEO-STARR FAQ */
+.arena-brawler-summary-card {
+  background: rgba(14, 22, 44, 0.72);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.arena-brawler-related-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.arena-brawler-related-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(9, 14, 29, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  text-decoration: none;
+  min-width: 0;
+  overflow: hidden;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.arena-brawler-related-item:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: 2px;
+}
+
+.arena-brawler-nav-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.arena-brawler-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-block-size: 46px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(9, 14, 29, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  min-width: 0;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.arena-brawler-nav-btn:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: 2px;
+}
+
+.arena-detail #faq-brawler > div {
+  background: linear-gradient(180deg, rgba(19, 30, 56, 0.88) 0%, rgba(13, 21, 42, 0.94) 100%);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 12px 30px rgba(3, 6, 18, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.arena-detail #faq-brawler details {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.arena-detail #faq-brawler summary:focus-visible {
+  outline: 2px solid #ffce00;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+@media(hover:hover) {
+  .arena-detail .arena-brawler-cohort-btn:not([aria-selected="true"]):hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #f8fafc;
+  }
+  .arena-brawler-jump-chip:hover {
+    border-color: rgba(255, 206, 0, 0.45);
+    background: rgba(255, 206, 0, 0.12);
+    color: #ffe359;
+  }
+  .arena-brawler-mini-seg > button:not([aria-pressed="true"]):not(.is-active):hover {
+    color: #f8fafc;
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .arena-brawler-table tbody tr:hover th,
+  .arena-brawler-table tbody tr:hover td {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .arena-brawler-pair-row:hover {
+    background: rgba(22, 34, 66, 0.78);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .arena-brawler-matchup-card.is-good .arena-brawler-pair-row:hover {
+    border-color: rgba(52, 211, 153, 0.38);
+  }
+  .arena-brawler-matchup-card.is-bad .arena-brawler-pair-row:hover {
+    border-color: rgba(251, 113, 133, 0.38);
+  }
+  .arena-brawler-matchup-card.is-ally .arena-brawler-pair-row:hover {
+    border-color: rgba(168, 85, 247, 0.42);
+  }
+  .arena-brawler-related-item:hover {
+    border-color: rgba(255, 206, 0, 0.45);
+    background: rgba(255, 206, 0, 0.07);
+  }
+  .arena-brawler-nav-btn:hover {
+    border-color: rgba(255, 206, 0, 0.45);
+    background: rgba(20, 31, 59, 0.9);
+    color: #ffe359;
+  }
+}
+
+@media(pointer:coarse) {
+  .arena-brawler-cohort-btn,
+  .arena-detail .arena-brawler-cohort-btn[role="tab"],
+  .arena-brawler-jump-chip,
+  .arena-brawler-mini-seg > button,
+  .arena-brawler-nav-btn {
+    min-block-size: 44px;
+  }
+}
+
+@media(forced-colors:active) {
+  .arena-brawler-cohort-btn[aria-selected="true"],
+  .arena-detail .arena-brawler-cohort-btn[role="tab"][aria-selected="true"],
+  .arena-brawler-mini-seg > button:is([aria-pressed="true"], .is-active) {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+  .arena-brawler-cohort-btn[aria-selected="true"] svg,
+  .arena-detail .arena-brawler-cohort-btn[role="tab"][aria-selected="true"] svg {
+    color: HighlightText;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .arena-detail .arena-brawler-wrbar-fill,
+  .arena-detail .arena-brawler-cohort-btn,
+  .arena-detail .arena-brawler-jump-chip,
+  .arena-detail .arena-brawler-pair-row,
+  .arena-detail .arena-brawler-related-item,
+  .arena-detail .arena-brawler-nav-btn {
+    transition: none !important;
+  }
+}
+
+@media(max-width:980px) {
+  .arena-brawler-data-grid,
+  .arena-brawler-matchup-grid.cols-3,
+  .arena-brawler-tips-grid,
+  .arena-brawler-strengths > ul,
+  ul.arena-brawler-strengths {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media(max-width:640px) {
+  .arena-brawler-hero {
+    padding: 14px;
+    border-radius: 15px;
+    gap: 12px;
+  }
+  .arena-brawler-portrait {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+  }
+  .arena-brawler-title,
+  .arena-detail h1.arena-brawler-title {
+    font-size: clamp(1.05rem, 4.7vw, 1.25rem);
+    letter-spacing: -0.03em;
+  }
+  .arena-brawler-cohort-tabs,
+  .arena-detail .arena-brawler-cohort-tabs[role="tablist"] {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .arena-brawler-cohort-btn,
+  .arena-detail .arena-brawler-cohort-btn[role="tab"] {
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 4px;
+    flex-wrap: wrap;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  .arena-brawler-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 0;
+  }
+  .arena-brawler-kpi {
+    padding: 2px 10px;
+  }
+  .arena-brawler-kpi:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .arena-brawler-panel {
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .arena-brawler-wrbar {
+    width: 48px;
+  }
+  .arena-brawler-rule-summary,
+  .arena-brawler-nav-links,
+  .arena-brawler-matchup-grid.cols-2 {
+    grid-template-columns: 1fr;
+  }
+  .arena-brawler-related-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .arena-brawler-related-item {
+    padding: 8px 9px;
+    gap: 7px;
+  }
+  .arena-brawler-related-item img {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .arena-brawler-related-item > span {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .arena-brawler-related-item > span > span:first-child {
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .arena-brawler-related-item > span > span:last-child {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    white-space: normal;
+  }
+}

@@ -428,143 +428,137 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
         </span>
       </nav>
 
-      <header className="arena-brawler-hero">
-        <div className="arena-brawler-hero-top">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-            {data.imageUrl && (
-              <Image
-                src={data.imageUrl}
-                alt={data.nameJa}
-                width={80}
-                height={80}
-                priority
-                className="arena-brawler-portrait object-cover"
-              />
-            )}
-            <div className="arena-brawler-title-wrap min-w-0">
-              <p className="arena-brawler-eyebrow">ブロスタ キャラ分析</p>
-              <h1 className="arena-brawler-title">{data.nameJa}の評価・勝率・対策</h1>
-              {editorial && (
-                <span className="arena-brawler-role">
-                  <Target aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  {editorial.role}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {visibleCohorts.length > 1 && (
-            <div role="tablist" aria-label="集計対象" className="arena-brawler-cohort-tabs">
-              {visibleCohorts.map(type => (
-                <button
-                  key={type}
-                  type="button"
-                  role="tab"
-                  id={`${type}-tab`}
-                  aria-selected={activeCohort === type}
-                  aria-controls={`${type}-panel`}
-                  tabIndex={activeCohort === type ? 0 : -1}
-                  onClick={() => setSelected(type)}
-                  onKeyDown={event => {
-                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
-                    event.preventDefault()
-                    const next =
-                      event.key === "Home"
-                        ? "global"
-                        : event.key === "End"
-                          ? "gachi"
-                          : activeCohort === "global"
-                            ? "gachi"
-                            : "global"
-                    setSelected(next)
-                    document.getElementById(`${next}-tab`)?.focus()
-                  }}
-                  className="arena-brawler-cohort-btn"
-                >
-                  {type === "global" ? (
-                    "全体"
-                  ) : (
-                    <>
-                      <Trophy aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                      <span>ガチバトル</span>
-                      <span className="text-[11px] opacity-85">（エリート以上）</span>
-                    </>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
+      <header className="flex items-center gap-3.5 sm:gap-6">
+        {data.imageUrl && (
+          <Image
+            src={data.imageUrl}
+            alt={data.nameJa}
+            width={80}
+            height={80}
+            priority
+            className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl border-4 border-background ring-2 ring-primary/20 bg-primary/10 shadow-xl shrink-0"
+          />
+        )}
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-muted-foreground mb-0.5 sm:mb-1">ブロスタ キャラ分析</p>
+          <h1 className="text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight bg-gradient-to-r from-primary via-purple-400 to-cyan-400 bg-clip-text text-transparent">
+            <span className="inline-block">{data.nameJa}の</span>
+            <span className="inline-block">評価・勝率・対策</span>
+          </h1>
         </div>
+      </header>
 
-        {activeStats ? (
-          <dl className="arena-brawler-kpis">
-            <div className="arena-brawler-kpi">
-              <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[#8496ba] mb-1.5">
-                <Trophy aria-hidden="true" className="w-3.5 h-3.5 text-[#ffce00] shrink-0" />
+      {visibleCohorts.length > 1 && (
+        <div
+          role="tablist"
+          aria-label="集計対象"
+          className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 backdrop-blur-sm border border-border/50 shadow-sm p-1.5"
+        >
+          {visibleCohorts.map(type => (
+            <button
+              key={type}
+              type="button"
+              role="tab"
+              id={`${type}-tab`}
+              aria-selected={activeCohort === type}
+              aria-controls={`${type}-panel`}
+              tabIndex={activeCohort === type ? 0 : -1}
+              onClick={() => setSelected(type)}
+              onKeyDown={event => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
+                event.preventDefault()
+                const next =
+                  event.key === "Home"
+                    ? "global"
+                    : event.key === "End"
+                      ? "gachi"
+                      : activeCohort === "global"
+                        ? "gachi"
+                        : "global"
+                setSelected(next)
+                document.getElementById(`${next}-tab`)?.focus()
+              }}
+              className={`flex flex-wrap justify-center items-center gap-x-2 gap-y-0.5 rounded-lg min-h-11 px-2 sm:px-4 py-2.5 text-sm sm:text-base font-bold transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 ${
+                activeCohort === type
+                  ? "bg-secondary/60 text-foreground shadow-sm border border-border/30"
+                  : "border border-transparent text-muted-foreground hover:bg-secondary/30 hover:text-foreground"
+              }`}
+            >
+              {type === "global" ? (
+                "全体"
+              ) : (
+                <>
+                  <Trophy aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  <span>ガチバトル</span>
+                  <span className="text-[10px] sm:text-xs">（エリート以上）</span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeStats ? (
+        <div className="space-y-2.5">
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-purple-500/10 border border-purple-500/20 p-3 sm:p-4 text-center shadow-inner">
+              <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
+                <Trophy aria-hidden="true" className="w-4 h-4 text-yellow-500" />
                 Tier / 順位
               </dt>
-              <dd className="flex flex-wrap items-baseline gap-2 font-black tabular-nums">
+              <dd className="flex flex-wrap justify-center items-center gap-2 font-black tabular-nums">
                 {activeStats.sample_sufficient ? (
                   <>
                     <span
-                      className={`arena-brawler-tier-badge bg-gradient-to-br ${tierColors[activeCohortData.tier] || tierColors["N/A"]}`}
+                      className={`rounded-lg bg-gradient-to-br px-2.5 py-1 text-xl sm:text-2xl text-white shadow-sm ${tierColors[activeCohortData.tier] || tierColors["N/A"]}`}
                     >
                       {activeCohortData.tier}
                     </span>
-                    <span className="text-sm font-extrabold text-zinc-200">/ {activeStats.rank_position ?? "—"}位</span>
+                    <span className="text-sm text-zinc-300">/ {activeStats.rank_position ?? "—"}位</span>
                   </>
                 ) : (
-                  <span className="text-sm font-bold text-muted-foreground">データ不足</span>
+                  <span className="text-sm text-muted-foreground">データ不足</span>
                 )}
               </dd>
-              <dd className="text-[11px] font-semibold text-[#8496ba] mt-1">
-                {activeCohort === "global" ? "全体Tierスコア基準" : "ガチバトルスコア基準"}
-              </dd>
             </div>
 
-            <div className="arena-brawler-kpi">
-              <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[#8496ba] mb-1.5">
-                <TrendingUp aria-hidden="true" className={`w-3.5 h-3.5 shrink-0 ${winColor(activeStats.win_rate)}`} />
+            <div className="rounded-xl bg-secondary/20 p-3 sm:p-4 text-center shadow-inner">
+              <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
+                <TrendingUp aria-hidden="true" className={`w-4 h-4 ${winColor(activeStats.win_rate)}`} />
                 勝率
               </dt>
-              <dd className={`text-xl sm:text-[1.65rem] leading-tight font-black tabular-nums ${winColor(activeStats.win_rate)}`}>
+              <dd className={`text-xl sm:text-3xl font-black tabular-nums ${winColor(activeStats.win_rate)}`}>
                 {percent(activeStats.win_rate)}
               </dd>
-              {activeStats.confidence_interval && (
-                <dd className="text-[11px] font-semibold text-[#8496ba] mt-1 tabular-nums">
-                  95%信頼区間 {percent(activeStats.confidence_interval[0])}〜{percent(activeStats.confidence_interval[1])}
-                </dd>
-              )}
             </div>
 
-            <div className="arena-brawler-kpi">
-              <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[#8496ba] mb-1.5">
-                <Users aria-hidden="true" className="w-3.5 h-3.5 text-[#ffce00] shrink-0" />
+            <div className="rounded-xl bg-secondary/20 p-3 sm:p-4 text-center shadow-inner">
+              <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
+                <Users aria-hidden="true" className="w-4 h-4 text-primary" />
                 使用率
               </dt>
-              <dd className="text-xl sm:text-[1.65rem] leading-tight font-black tabular-nums text-[#ffce00]">
+              <dd className="text-xl sm:text-3xl font-black tabular-nums text-primary">
                 {activeStats.use_rate.toFixed(2)}%
               </dd>
-              <dd className="text-[11px] font-semibold text-[#8496ba] mt-1">集計対象内の選出割合</dd>
             </div>
 
-            <div className="arena-brawler-kpi">
-              <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[#8496ba] mb-1.5">
-                <Swords aria-hidden="true" className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <div className="rounded-xl bg-secondary/20 p-3 sm:p-4 text-center shadow-inner">
+              <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
+                <Swords aria-hidden="true" className="w-4 h-4 text-cyan-400" />
                 集計件数
               </dt>
-              <dd className="text-xl sm:text-[1.65rem] leading-tight font-black tabular-nums text-zinc-100">
-                {count(activeStats.total_matches)}
-              </dd>
-              <dd className="text-[11px] font-semibold text-[#8496ba] mt-1">
-                直近{activeCohortData.windowDays}日・記録戦績
-              </dd>
+              <dd className="text-xl sm:text-3xl font-black tabular-nums">{count(activeStats.total_matches)}</dd>
             </div>
           </dl>
-        ) : (
-          <p className="text-sm text-muted-foreground pt-3 border-t border-white/10">この条件のデータはまだありません。</p>
-        )}
-      </header>
+          {activeStats.confidence_interval && (
+            <p className="text-xs text-muted-foreground">
+              勝率の95%信頼区間：{percent(activeStats.confidence_interval[0])}〜{percent(activeStats.confidence_interval[1])}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="text-muted-foreground py-6 text-center">この条件のデータはまだありません。</p>
+      )}
 
       <nav aria-label="ページ内目次" className="arena-brawler-jumpbar">
         <span className="text-[11px] font-extrabold tracking-wider text-[#8496ba] pr-1 shrink-0">目次</span>
@@ -592,16 +586,22 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
 
       {editorial && (
         <section aria-labelledby="brawler-editorial-title" className="arena-brawler-panel arena-brawler-guide">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="inline-grid place-items-center w-8 h-8 rounded-lg bg-[#ffce00]/15 border border-[#ffce00]/35 text-[#ffce00] shrink-0"
-              aria-hidden="true"
-            >
-              <BookOpen className="w-4 h-4" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="inline-grid place-items-center w-8 h-8 rounded-lg bg-[#ffce00]/15 border border-[#ffce00]/35 text-[#ffce00] shrink-0"
+                aria-hidden="true"
+              >
+                <BookOpen className="w-4 h-4" />
+              </span>
+              <h2 id="brawler-editorial-title" className="font-extrabold text-base sm:text-[17px] tracking-tight text-zinc-100">
+                {data.nameJa}の立ち回り・特徴・対策ガイド
+              </h2>
+            </div>
+            <span className="arena-brawler-role !mt-0">
+              <Target aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              {editorial.role}
             </span>
-            <h2 id="brawler-editorial-title" className="font-extrabold text-base sm:text-[17px] tracking-tight text-zinc-100">
-              {data.nameJa}の立ち回り・特徴・対策ガイド
-            </h2>
           </div>
 
           <p className="text-sm leading-relaxed text-[#dbe5f8]">{editorial.overview}</p>

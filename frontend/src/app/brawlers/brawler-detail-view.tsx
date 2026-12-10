@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "@/components/document-link"
 import Image from "next/image"
-import { getModeIconUrl, translateMode } from "@/lib/translations"
+import { getModeIconUrl, translateMap, translateMode } from "@/lib/translations"
 import {
   ArrowRight,
   BarChart3,
@@ -30,8 +30,13 @@ import { brawlerSummary } from "@/lib/page-insights"
 import { brawlerFaq } from "@/lib/faq"
 import { DataSummary } from "@/components/data-summary"
 import { FaqSection } from "@/components/faq-section"
+import { useLocale } from "@/lib/locale-context"
+import type { Locale } from "@/lib/i18n"
+import { BRAWLER_MAP, getBrawlerInfo } from "@/lib/brawlers"
+import { brawlerSlug } from "@/lib/brawler-paths"
+import { jstDate } from "@/lib/dates"
 
-const count = (value: number) => value.toLocaleString("ja-JP")
+const count = (value: number, locale: Locale = "ja") => value.toLocaleString(locale === "en" ? "en-US" : "ja-JP")
 const percent = (value: number) => `${value.toFixed(1)}%`
 const winColor = (value: number) => (value >= 55 ? "text-emerald-400" : value >= 50 ? "text-sky-300" : "text-rose-400")
 const winBarTone = (value: number) => (value >= 55 ? "is-high" : value >= 50 ? "is-mid" : "is-low")
@@ -51,24 +56,51 @@ const pairStyles = {
   allies: { image: "border-purple-400/40", value: "text-purple-300" },
 } as const
 
-function ConditionTable({ rows, kind, eager }: { rows: ConditionRow[]; kind: "モード" | "マップ"; eager: boolean }) {
-  if (!rows.length) return <p className="text-sm text-muted-foreground py-4">データ不足</p>
+function relatedBrawlerDisplayName(row: { slug: string; nameJa: string }, locale: Locale): string {
+  if (locale === "ja") return row.nameJa
+  for (const [key, entry] of Object.entries(BRAWLER_MAP)) {
+    if (brawlerSlug(key) === row.slug) return entry.en || getBrawlerInfo(key, "en").name
+  }
+  return getBrawlerInfo(row.slug, "en").name
+}
+
+function ConditionTable({
+  rows,
+  kind,
+  eager,
+  locale,
+}: {
+  rows: ConditionRow[]
+  kind: "モード" | "マップ"
+  eager: boolean
+  locale: Locale
+}) {
+  const isEn = locale === "en"
+  const isMode = kind === "モード"
+  const kindLabel = isEn ? (isMode ? "Mode" : "Map") : kind
+
+  if (!rows.length) return <p className="text-sm text-muted-foreground py-4">{isEn ? "Low sample" : "データ不足"}</p>
   return (
-    <div tabIndex={0} role="region" aria-label={`${kind}別の勝率テーブル`} className="arena-table-wrap">
+    <div
+      tabIndex={0}
+      role="region"
+      aria-label={isEn ? `Win rate by ${isMode ? "mode" : "map"}` : `${kind}別の勝率テーブル`}
+      className="arena-table-wrap"
+    >
       <table className="arena-brawler-table">
         <thead>
           <tr className="text-[#8496ba] border-b border-white/10 text-[11px]">
             <th scope="col" className="text-left py-2 pr-2 font-bold">
-              {kind}
+              {kindLabel}
             </th>
             <th scope="col" className="text-right px-2 py-2 font-bold whitespace-nowrap">
-              勝率バー
+              {isEn ? "Win Bar" : "勝率バー"}
             </th>
             <th scope="col" className="text-right px-2 py-2 font-bold whitespace-nowrap">
-              勝率
+              {isEn ? "Win Rate" : "勝率"}
             </th>
             <th scope="col" className="text-right py-2 pl-2 font-bold whitespace-nowrap">
-              件数
+              {isEn ? "Matches" : "件数"}
             </th>
           </tr>
         </thead>
@@ -76,14 +108,15 @@ function ConditionTable({ rows, kind, eager }: { rows: ConditionRow[]; kind: "�
           {rows.map(row => {
             const barWidth = `${Math.max(0, Math.min(100, row.win_rate)).toFixed(1)}%`
             const linkHref =
-              kind === "モード" || row.modeIds?.some(mode => MODE_SLUGS[mode])
-                ? conditionPath(kind === "モード" ? "modes" : "maps", row.id)
+              isMode || row.modeIds?.some(mode => MODE_SLUGS[mode])
+                ? conditionPath(isMode ? "modes" : "maps", row.id)
                 : null
+            const rowLabel = isEn ? (isMode ? translateMode(row.id, "en") : translateMap(row.id, "en")) : row.label
             return (
               <tr key={row.id} className="border-b border-white/[0.06] last:border-0 hover:bg-white/[0.035] transition-colors">
                 <th scope="row" className="text-left py-2.5 pr-2 font-extrabold text-zinc-100">
                   <span className="flex items-center gap-2 min-w-0">
-                    {kind === "モード" && (
+                    {isMode && (
                       <Image
                         src={getModeIconUrl(row.id)}
                         alt=""
@@ -98,13 +131,13 @@ function ConditionTable({ rows, kind, eager }: { rows: ConditionRow[]; kind: "�
                         href={linkHref}
                         className="inline-flex items-center min-h-8 sm:min-h-0 hover:text-primary hover:underline truncate"
                       >
-                        {row.label}
+                        {rowLabel}
                       </DocumentLink>
                     ) : (
-                      <span className="truncate">{row.label}</span>
+                      <span className="truncate">{rowLabel}</span>
                     )}
                   </span>
-                  {kind === "マップ" && (
+                  {!isMode && (
                     <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] font-semibold text-[#8496ba]">
                       {row.modeIds?.length ? (
                         row.modeIds.map(mode => {
@@ -123,12 +156,12 @@ function ConditionTable({ rows, kind, eager }: { rows: ConditionRow[]; kind: "�
                               ) : (
                                 <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                               )}
-                              {translateMode(mode)}
+                              {translateMode(mode, locale)}
                             </span>
                           )
                         })
                       ) : (
-                        <span>モード不明</span>
+                        <span>{isEn ? "Unknown mode" : "モード不明"}</span>
                       )}
                     </span>
                   )}
@@ -143,10 +176,14 @@ function ConditionTable({ rows, kind, eager }: { rows: ConditionRow[]; kind: "�
                 </td>
                 <td className={`text-right px-2 py-2.5 font-black tabular-nums whitespace-nowrap ${winColor(row.win_rate)}`}>
                   {percent(row.win_rate)}
-                  {!row.sample_sufficient && <span className="block text-[10px] font-normal text-[#8496ba]">データ不足</span>}
+                  {!row.sample_sufficient && (
+                    <span className="block text-[10px] font-normal text-[#8496ba]">
+                      {isEn ? "Low sample" : "データ不足"}
+                    </span>
+                  )}
                 </td>
                 <td className="text-right py-2.5 pl-2 text-xs font-semibold text-[#8496ba] tabular-nums whitespace-nowrap">
-                  {count(row.total_matches)}
+                  {count(row.total_matches, locale)}
                 </td>
               </tr>
             )
@@ -157,39 +194,53 @@ function ConditionTable({ rows, kind, eager }: { rows: ConditionRow[]; kind: "�
   )
 }
 
-function PairList({ rows, tone, eager }: { rows: PairRow[]; tone: keyof typeof pairStyles; eager: boolean }) {
-  if (!rows.length) return <p className="text-sm text-muted-foreground py-4">データ不足</p>
+function PairList({
+  rows,
+  tone,
+  eager,
+  locale,
+}: {
+  rows: PairRow[]
+  tone: keyof typeof pairStyles
+  eager: boolean
+  locale: Locale
+}) {
+  const isEn = locale === "en"
+  if (!rows.length) return <p className="text-sm text-muted-foreground py-4">{isEn ? "Low sample" : "データ不足"}</p>
   const style = pairStyles[tone]
   return (
     <ul className="space-y-1.5 list-none p-0 m-0">
-      {rows.map(row => (
-        <li key={row.slug}>
-          <Link prefetch={false} href={`/brawlers/${row.slug}`} className="arena-brawler-pair-row group">
-            <span className="flex items-center gap-2.5 min-w-0">
-              {row.imageUrl && (
-                <Image
-                  src={row.imageUrl}
-                  alt=""
-                  width={32}
-                  height={32}
-                  loading={eager ? "eager" : undefined}
-                  className={`w-8 h-8 rounded-lg border object-cover shrink-0 transition-transform group-hover:scale-105 ${style.image}`}
-                />
-              )}
-              <span className="text-[13.5px] font-extrabold text-zinc-100 group-hover:text-[#ffe359] truncate">
-                {row.nameJa}
+      {rows.map(row => {
+        const displayName = isEn ? getBrawlerInfo(row.name, "en").name : row.nameJa
+        return (
+          <li key={row.slug}>
+            <Link prefetch={false} href={`/brawlers/${row.slug}`} className="arena-brawler-pair-row group">
+              <span className="flex items-center gap-2.5 min-w-0">
+                {row.imageUrl && (
+                  <Image
+                    src={row.imageUrl}
+                    alt=""
+                    width={32}
+                    height={32}
+                    loading={eager ? "eager" : undefined}
+                    className={`w-8 h-8 rounded-lg border object-cover shrink-0 transition-transform group-hover:scale-105 ${style.image}`}
+                  />
+                )}
+                <span className="text-[13.5px] font-extrabold text-zinc-100 group-hover:text-[#ffe359] truncate">
+                  {displayName}
+                </span>
               </span>
-            </span>
-            <span className="text-right shrink-0 flex flex-col items-end justify-center leading-tight">
-              <span className={`text-sm font-black tabular-nums ${style.value}`}>{percent(row.win_rate)}</span>
-              <span className="mt-0.5 inline-flex items-center text-[11px] font-semibold text-[#8496ba] tabular-nums whitespace-nowrap">
-                {count(row.matches)}件
-                {row.lift !== undefined && <span className="arena-brawler-lift">+{row.lift.toFixed(1)}pt</span>}
+              <span className="text-right shrink-0 flex flex-col items-end justify-center leading-tight">
+                <span className={`text-sm font-black tabular-nums ${style.value}`}>{percent(row.win_rate)}</span>
+                <span className="mt-0.5 inline-flex items-center text-[11px] font-semibold text-[#8496ba] tabular-nums whitespace-nowrap">
+                  {isEn ? `${count(row.matches, "en")} matches` : `${count(row.matches, "ja")}件`}
+                  {row.lift !== undefined && <span className="arena-brawler-lift">+{row.lift.toFixed(1)}pt</span>}
+                </span>
               </span>
-            </span>
-          </Link>
-        </li>
-      ))}
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -200,17 +251,32 @@ function StatsPanel({
   isActive,
   visibleCohorts,
   onSelectCohort,
+  locale,
 }: {
   data: CohortData
   cohort: Cohort
   isActive: boolean
   visibleCohorts: readonly Cohort[]
   onSelectCohort: (next: Cohort) => void
+  locale: Locale
 }) {
+  const isEn = locale === "en"
   const stats = data.stats
-  if (!stats) return <p className="text-muted-foreground py-8 text-center">この条件のデータはまだありません。</p>
+  if (!stats) {
+    return (
+      <p className="text-muted-foreground py-8 text-center">
+        {isEn ? "No match data available for this filter yet." : "この条件のデータはまだありません。"}
+      </p>
+    )
+  }
 
-  const cohortLabel = cohort === "global" ? "全体データ" : "ガチバトル（エリート以上）"
+  const cohortLabel = isEn
+    ? cohort === "global"
+      ? "All Matches"
+      : "Ranked (Mythic+)"
+    : cohort === "global"
+      ? "全体データ"
+      : "ガチバトル（エリート以上）"
   const hasModes = data.modes.length > 0
   const hasMaps = data.maps.length > 0
 
@@ -229,8 +295,8 @@ function StatsPanel({
   const pairCards = [
     {
       key: "favorable" as const,
-      title: "有利な敵キャラ",
-      hint: "対面勝率",
+      title: isEn ? "Favorable Matchups" : "有利な敵キャラ",
+      hint: isEn ? "Matchup WR" : "対面勝率",
       rows: data.favorable,
       cardTone: "is-good",
       headingClass: "text-emerald-400",
@@ -238,8 +304,8 @@ function StatsPanel({
     },
     {
       key: "unfavorable" as const,
-      title: "不利な敵キャラ",
-      hint: "対策候補",
+      title: isEn ? "Hard Counters" : "不利な敵キャラ",
+      hint: isEn ? "Counter Picks" : "対策候補",
       rows: data.unfavorable,
       cardTone: "is-bad",
       headingClass: "text-rose-400",
@@ -247,8 +313,8 @@ function StatsPanel({
     },
     {
       key: "allies" as const,
-      title: "相性のよい味方",
-      hint: "勝率・相性補正",
+      title: isEn ? "Best Synergies" : "相性のよい味方",
+      hint: isEn ? "WR & Synergy" : "勝率・相性補正",
       rows: data.allies,
       cardTone: "is-ally",
       headingClass: "text-purple-300",
@@ -258,6 +324,9 @@ function StatsPanel({
 
   const matchupColsClass =
     pairCards.length === 3 ? "cols-3" : pairCards.length === 2 ? "cols-2" : "cols-1"
+
+  const matchupScopeEn = cohort === "global" ? "All 3v3 Matches" : "Ranked (Mythic+)"
+  const updatedEn = jstDate(data.updatedAt, "en")?.long ?? data.updatedLabel
 
   return (
     <div className="space-y-4">
@@ -272,11 +341,13 @@ function StatsPanel({
             }`}
           />
           <span>
-            表示中：{cohortLabel}（直近{data.windowDays}日 · {count(stats.total_matches)}件）
+            {isEn
+              ? `Showing: ${cohortLabel} (Last ${data.windowDays} days · ${count(stats.total_matches, "en")} matches)`
+              : `表示中：${cohortLabel}（直近${data.windowDays}日 · ${count(stats.total_matches, "ja")}件）`}
           </span>
         </div>
         {visibleCohorts.length > 1 && (
-          <div className="arena-brawler-mini-seg" role="group" aria-label="集計対象クイック切替">
+          <div className="arena-brawler-mini-seg" role="group" aria-label={isEn ? "Quick switch dataset" : "集計対象クイック切替"}>
             {visibleCohorts.map(type => (
               <button
                 key={type}
@@ -284,7 +355,7 @@ function StatsPanel({
                 aria-pressed={cohort === type}
                 onClick={() => onSelectCohort(type)}
               >
-                {type === "global" ? "全体" : "ガチバトル"}
+                {type === "global" ? (isEn ? "All" : "全体") : isEn ? "Ranked" : "ガチバトル"}
               </button>
             ))}
           </div>
@@ -303,11 +374,15 @@ function StatsPanel({
                   <BarChart3 className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="font-extrabold text-base text-zinc-100 leading-snug">モード別の勝率</h2>
-                  <p className="text-xs font-semibold text-[#8496ba]">全{data.modes.length}ルール・試合数順に表示</p>
+                  <h2 className="font-extrabold text-base text-zinc-100 leading-snug">
+                    {isEn ? "Win Rate by Mode" : "モード別の勝率"}
+                  </h2>
+                  <p className="text-xs font-semibold text-[#8496ba]">
+                    {isEn ? `${data.modes.length} modes · Sorted by matches` : `全${data.modes.length}ルール・試合数順に表示`}
+                  </p>
                 </div>
               </div>
-              <ConditionTable rows={data.modes} kind="モード" eager={isActive} />
+              <ConditionTable rows={data.modes} kind="モード" eager={isActive} locale={locale} />
             </section>
           )}
 
@@ -321,13 +396,17 @@ function StatsPanel({
                   <MapPin className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="font-extrabold text-base text-zinc-100 leading-snug">おすすめマップ</h2>
+                  <h2 className="font-extrabold text-base text-zinc-100 leading-snug">
+                    {isEn ? "Best Maps" : "おすすめマップ"}
+                  </h2>
                   <p className="text-xs font-semibold text-[#8496ba]">
-                    十分なデータがあるマップを、勝率の信頼区間の下限順に表示。
+                    {isEn
+                      ? "Qualified maps ranked by lower confidence bound of win rate."
+                      : "十分なデータがあるマップを、勝率の信頼区間の下限順に表示。"}
                   </p>
                 </div>
               </div>
-              <ConditionTable rows={data.maps} kind="マップ" eager={isActive} />
+              <ConditionTable rows={data.maps} kind="マップ" eager={isActive} locale={locale} />
               {bestMode && (
                 <div className="arena-brawler-rule-summary tabular-nums">
                   <div className="arena-brawler-rule-pill is-best flex items-center gap-2.5 min-w-0">
@@ -340,9 +419,11 @@ function StatsPanel({
                       className="w-[22px] h-[22px] object-contain shrink-0"
                     />
                     <div className="min-w-0 flex flex-col">
-                      <span className="text-[10.5px] font-extrabold text-[#8496ba]">得意ルール</span>
+                      <span className="text-[10.5px] font-extrabold text-[#8496ba]">
+                        {isEn ? "Best Mode" : "得意ルール"}
+                      </span>
                       <span className="text-xs sm:text-[13px] font-extrabold text-zinc-100 truncate">
-                        {bestMode.label}{" "}
+                        {isEn ? translateMode(bestMode.id, "en") : bestMode.label}{" "}
                         <strong className={winColor(bestMode.win_rate)}>{percent(bestMode.win_rate)}</strong>
                       </span>
                     </div>
@@ -358,9 +439,11 @@ function StatsPanel({
                         className="w-[22px] h-[22px] object-contain shrink-0"
                       />
                       <div className="min-w-0 flex flex-col">
-                        <span className="text-[10.5px] font-extrabold text-[#8496ba]">注意ルール</span>
+                        <span className="text-[10.5px] font-extrabold text-[#8496ba]">
+                          {isEn ? "Tough Mode" : "注意ルール"}
+                        </span>
                         <span className="text-xs sm:text-[13px] font-extrabold text-zinc-100 truncate">
-                          {cautionMode.label}{" "}
+                          {isEn ? translateMode(cautionMode.id, "en") : cautionMode.label}{" "}
                           <strong className={winColor(cautionMode.win_rate)}>{percent(cautionMode.win_rate)}</strong>
                         </span>
                       </div>
@@ -384,47 +467,60 @@ function StatsPanel({
                 </h2>
                 <span className="text-[10.5px] font-bold text-[#8496ba] shrink-0">{hint}</span>
               </div>
-              <PairList rows={rows} tone={key} eager={isActive} />
+              <PairList rows={rows} tone={key} eager={isActive} locale={locale} />
             </section>
           ))}
         </div>
       )}
 
       <p className="arena-brawler-meta-foot tabular-nums">
-        {pairCards.length > 0 && <>相性：{data.matchupScope}の補正勝率（対戦15件以上） · </>}
-        集計：直近{data.windowDays}日 · 更新：
-        {data.updatedAt ? <time dateTime={data.updatedAt}>{data.updatedLabel}</time> : data.updatedLabel}（日本時間）
+        {isEn ? (
+          <>
+            {pairCards.length > 0 && <>Matchups: adjusted win rate in {matchupScopeEn} (15+ matches) · </>}
+            Window: Last {data.windowDays} days · Updated:{" "}
+            {data.updatedAt ? <time dateTime={data.updatedAt}>{updatedEn}</time> : updatedEn} (UTC)
+          </>
+        ) : (
+          <>
+            {pairCards.length > 0 && <>相性：{data.matchupScope}の補正勝率（対戦15件以上） · </>}
+            集計：直近{data.windowDays}日 · 更新：
+            {data.updatedAt ? <time dateTime={data.updatedAt}>{data.updatedLabel}</time> : data.updatedLabel}（日本時間）
+          </>
+        )}
       </p>
     </div>
   )
 }
 
 export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
+  const locale = useLocale()
+  const isEn = locale === "en"
+  const displayName = isEn ? getBrawlerInfo(data.name, "en").name : data.nameJa
   const availableCohorts = (["global", "gachi"] as const).filter(type => Boolean(data.cohorts[type].stats))
   const visibleCohorts: readonly Cohort[] = availableCohorts.length > 0 ? availableCohorts : ["global"]
   const [selected, setSelected] = useState<Cohort>(visibleCohorts[0])
   const activeCohort: Cohort = visibleCohorts.includes(selected) ? selected : visibleCohorts[0]
   const activeCohortData = data.cohorts[activeCohort]
   const activeStats = activeCohortData.stats
-  const editorial = getBrawlerEditorial(data.slug)
-  const summary = brawlerSummary(data)
+  const editorial = getBrawlerEditorial(data.slug, locale)
+  const summary = brawlerSummary(data, locale)
   const hasAnyPairs =
     activeCohortData.favorable.length > 0 || activeCohortData.unfavorable.length > 0 || activeCohortData.allies.length > 0
   const hasRelated = Boolean(data.relatedBrawlers && data.relatedBrawlers.length > 0)
 
   return (
     <div className="arena-workspace arena-detail max-w-7xl mx-auto space-y-4 sm:space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <nav aria-label="パンくず" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <nav aria-label={isEn ? "Breadcrumb" : "パンくず"} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Link href="/" className="hover:text-primary transition-colors">
-          ホーム
+          {isEn ? "Home" : "ホーム"}
         </Link>
         <span aria-hidden="true">/</span>
         <Link href="/brawlers" className="hover:text-primary transition-colors">
-          キャラ一覧
+          {isEn ? "Brawlers" : "キャラ一覧"}
         </Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page" className="font-semibold text-zinc-200">
-          {data.nameJa}
+          {displayName}
         </span>
       </nav>
 
@@ -432,7 +528,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
         {data.imageUrl && (
           <Image
             src={data.imageUrl}
-            alt={data.nameJa}
+            alt={displayName}
             width={80}
             height={80}
             priority
@@ -440,10 +536,21 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
           />
         )}
         <div className="min-w-0">
-          <p className="text-xs font-bold text-muted-foreground mb-0.5 sm:mb-1">ブロスタ キャラ分析</p>
+          <p className="text-xs font-bold text-muted-foreground mb-0.5 sm:mb-1">
+            {isEn ? "Brawl Stars Brawler Guide" : "ブロスタ キャラ分析"}
+          </p>
           <h1 className="text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight bg-gradient-to-r from-primary via-purple-400 to-cyan-400 bg-clip-text text-transparent">
-            <span className="inline-block">{data.nameJa}の</span>
-            <span className="inline-block">評価・勝率・対策</span>
+            {isEn ? (
+              <>
+                <span className="inline-block">{displayName}</span>{" "}
+                <span className="inline-block">Tier, Win Rate &amp; Counters</span>
+              </>
+            ) : (
+              <>
+                <span className="inline-block">{data.nameJa}の</span>
+                <span className="inline-block">評価・勝率・対策</span>
+              </>
+            )}
           </h1>
         </div>
       </header>
@@ -451,7 +558,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
       {visibleCohorts.length > 1 && (
         <div
           role="tablist"
-          aria-label="集計対象"
+          aria-label={isEn ? "Dataset" : "集計対象"}
           className="grid grid-cols-2 gap-1.5 max-w-[600px] mx-auto rounded-xl bg-card/80 backdrop-blur-sm border border-border/50 shadow-sm p-1.5"
         >
           {visibleCohorts.map(type => (
@@ -485,12 +592,12 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
               }`}
             >
               {type === "global" ? (
-                "全体"
+                isEn ? "All Matches" : "全体"
               ) : (
                 <>
                   <Trophy aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  <span>ガチバトル</span>
-                  <span className="text-[10px] sm:text-xs">（エリート以上）</span>
+                  <span>{isEn ? "Ranked" : "ガチバトル"}</span>
+                  <span className="text-[10px] sm:text-xs">{isEn ? "(Mythic+)" : "（エリート以上）"}</span>
                 </>
               )}
             </button>
@@ -504,7 +611,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <div className="rounded-xl bg-purple-500/10 border border-purple-500/20 p-3 sm:p-4 text-center shadow-inner">
               <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
                 <Trophy aria-hidden="true" className="w-4 h-4 text-yellow-500" />
-                Tier / 順位
+                {isEn ? "Tier / Rank" : "Tier / 順位"}
               </dt>
               <dd className="flex flex-wrap justify-center items-center gap-2 font-black tabular-nums">
                 {activeStats.sample_sufficient ? (
@@ -514,10 +621,12 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
                     >
                       {activeCohortData.tier}
                     </span>
-                    <span className="text-sm text-zinc-300">/ {activeStats.rank_position ?? "—"}位</span>
+                    <span className="text-sm text-zinc-300">
+                      {isEn ? `/ #${activeStats.rank_position ?? "—"}` : `/ ${activeStats.rank_position ?? "—"}位`}
+                    </span>
                   </>
                 ) : (
-                  <span className="text-sm text-muted-foreground">データ不足</span>
+                  <span className="text-sm text-muted-foreground">{isEn ? "Low sample" : "データ不足"}</span>
                 )}
               </dd>
             </div>
@@ -525,7 +634,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <div className="rounded-xl bg-secondary/20 p-3 sm:p-4 text-center shadow-inner">
               <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
                 <TrendingUp aria-hidden="true" className={`w-4 h-4 ${winColor(activeStats.win_rate)}`} />
-                勝率
+                {isEn ? "Win Rate" : "勝率"}
               </dt>
               <dd className={`text-xl sm:text-3xl font-black tabular-nums ${winColor(activeStats.win_rate)}`}>
                 {percent(activeStats.win_rate)}
@@ -535,7 +644,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <div className="rounded-xl bg-secondary/20 p-3 sm:p-4 text-center shadow-inner">
               <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
                 <Users aria-hidden="true" className="w-4 h-4 text-primary" />
-                使用率
+                {isEn ? "Pick Rate" : "使用率"}
               </dt>
               <dd className="text-xl sm:text-3xl font-black tabular-nums text-primary">
                 {activeStats.use_rate.toFixed(2)}%
@@ -545,42 +654,48 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <div className="rounded-xl bg-secondary/20 p-3 sm:p-4 text-center shadow-inner">
               <dt className="flex justify-center items-center gap-1.5 text-xs text-muted-foreground mb-2">
                 <Swords aria-hidden="true" className="w-4 h-4 text-cyan-400" />
-                集計件数
+                {isEn ? "Matches" : "集計件数"}
               </dt>
-              <dd className="text-xl sm:text-3xl font-black tabular-nums">{count(activeStats.total_matches)}</dd>
+              <dd className="text-xl sm:text-3xl font-black tabular-nums">{count(activeStats.total_matches, locale)}</dd>
             </div>
           </dl>
           {activeStats.confidence_interval && (
             <p className="text-xs text-muted-foreground">
-              勝率の95%信頼区間：{percent(activeStats.confidence_interval[0])}〜{percent(activeStats.confidence_interval[1])}
+              {isEn
+                ? `95% win rate confidence interval: ${percent(activeStats.confidence_interval[0])}–${percent(activeStats.confidence_interval[1])}`
+                : `勝率の95%信頼区間：${percent(activeStats.confidence_interval[0])}〜${percent(activeStats.confidence_interval[1])}`}
             </p>
           )}
         </div>
       ) : (
-        <p className="text-muted-foreground py-6 text-center">この条件のデータはまだありません。</p>
+        <p className="text-muted-foreground py-6 text-center">
+          {isEn ? "No match data available for this filter yet." : "この条件のデータはまだありません。"}
+        </p>
       )}
 
-      <nav aria-label="ページ内目次" className="arena-brawler-jumpbar">
-        <span className="text-[11px] font-extrabold tracking-wider text-[#8496ba] pr-1 shrink-0">目次</span>
+      <nav aria-label={isEn ? "On this page" : "ページ内目次"} className="arena-brawler-jumpbar">
+        <span className="text-[11px] font-extrabold tracking-wider text-[#8496ba] pr-1 shrink-0">
+          {isEn ? "Jump to" : "目次"}
+        </span>
         {editorial && (
           <a href="#brawler-editorial-title" className="arena-brawler-jump-chip">
             <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0 opacity-85" />
-            立ち回り・対策
+            {isEn ? "Guide & Counters" : "立ち回り・対策"}
           </a>
         )}
         <a href="#brawler-data" className="arena-brawler-jump-chip">
           <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 opacity-85" />
-          モード・マップ
+          {isEn ? "Modes & Maps" : "モード・マップ"}
         </a>
         {hasAnyPairs && (
           <a href="#brawler-matchups" className="arena-brawler-jump-chip">
             <Users aria-hidden="true" className="w-3.5 h-3.5 shrink-0 opacity-85" />
-            有利・不利・相性
+            {isEn ? "Matchups & Synergies" : "有利・不利・相性"}
           </a>
         )}
         <a href="#brawler-bottom" className="arena-brawler-jump-chip">
           <HelpCircle aria-hidden="true" className="w-3.5 h-3.5 shrink-0 opacity-85" />
-          評価・FAQ
+          {isEn ? "Summary & FAQ" : "評価・FAQ"}
         </a>
       </nav>
 
@@ -595,7 +710,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
                 <BookOpen className="w-4 h-4" />
               </span>
               <h2 id="brawler-editorial-title" className="font-extrabold text-base sm:text-[17px] tracking-tight text-zinc-100">
-                {data.nameJa}の立ち回り・特徴・対策ガイド
+                {isEn ? `${displayName} Playstyle, Draft & Counter Guide` : `${data.nameJa}の立ち回り・特徴・対策ガイド`}
               </h2>
             </div>
             <span className="arena-brawler-role !mt-0">
@@ -607,7 +722,9 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
           <p className="text-sm leading-relaxed text-[#dbe5f8]">{editorial.overview}</p>
 
           <div className="arena-brawler-strengths">
-            <h3 className="text-[11px] font-extrabold tracking-wider text-[#ffe359]">主な強み</h3>
+            <h3 className="text-[11px] font-extrabold tracking-wider text-[#ffe359]">
+              {isEn ? "Key Strengths" : "主な強み"}
+            </h3>
             <ul>
               {editorial.strengths.map(point => (
                 <li key={point} className="flex items-start gap-2 text-[12.5px] leading-relaxed text-[#b6c5e2]">
@@ -627,21 +744,21 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <article className="arena-brawler-tip-card is-playstyle">
               <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-sky-400">
                 <Compass aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                立ち回りのコツ
+                {isEn ? "Playstyle Tips" : "立ち回りのコツ"}
               </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.playstyle}</p>
             </article>
             <article className="arena-brawler-tip-card is-draft">
               <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-purple-400">
                 <Layers aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                ピック・編成の目安
+                {isEn ? "Draft & Team Comp" : "ピック・編成の目安"}
               </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.draftTip}</p>
             </article>
             <article className="arena-brawler-tip-card is-counter">
               <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-orange-400">
                 <ShieldAlert aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                対策・弱点
+                {isEn ? "Counters & Weaknesses" : "対策・弱点"}
               </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.counterplay}</p>
             </article>
@@ -664,6 +781,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
               isActive={activeCohort === type}
               visibleCohorts={visibleCohorts}
               onSelectCohort={setSelected}
+              locale={locale}
             />
           </section>
         ))}
@@ -674,7 +792,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
           <section aria-labelledby="brawler-summary-title" className="arena-brawler-panel arena-brawler-summary-card">
             <h2 id="brawler-summary-title" className="font-extrabold text-[15px] text-zinc-100 flex items-center gap-2">
               <FileText aria-hidden="true" className="w-4 h-4 text-[#ffce00] shrink-0" />
-              {data.nameJa}の評価サマリー
+              {isEn ? `${displayName} Meta Summary` : `${data.nameJa}の評価サマリー`}
             </h2>
             <DataSummary summary={summary} />
           </section>
@@ -682,7 +800,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
 
         <section
           aria-labelledby={hasRelated ? "related-brawlers-title" : undefined}
-          aria-label={hasRelated ? undefined : "関連ページ"}
+          aria-label={hasRelated ? undefined : isEn ? "Related pages" : "関連ページ"}
           className="arena-brawler-panel"
         >
           {hasRelated && data.relatedBrawlers && (
@@ -695,7 +813,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
                   <Users className="w-4 h-4" />
                 </span>
                 <h2 id="related-brawlers-title" className="font-extrabold text-base text-zinc-100">
-                  他のキャラの勝率・評価
+                  {isEn ? "Other Brawlers" : "他のキャラの勝率・評価"}
                 </h2>
               </div>
               <ul className="arena-brawler-related-grid">
@@ -714,14 +832,16 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13.5px] max-[640px]:text-[12.5px] font-extrabold text-zinc-100 group-hover:text-[#ffe359] truncate">
-                          {row.nameJa}
+                          {relatedBrawlerDisplayName(row, locale)}
                         </span>
                         <span className="block text-[11px] max-[640px]:text-[10px] font-bold text-[#8496ba] tabular-nums leading-tight">
-                          {row.tier !== "N/A" ? `Tier ${row.tier}` : "データ不足"}
+                          {row.tier !== "N/A" ? `Tier ${row.tier}` : isEn ? "Low sample" : "データ不足"}
                           {row.winRate !== null && (
                             <>
                               {" · "}
-                              <span className={winColor(row.winRate)}>勝率{row.winRate.toFixed(1)}%</span>
+                              <span className={winColor(row.winRate)}>
+                                {isEn ? `${row.winRate.toFixed(1)}% WR` : `勝率${row.winRate.toFixed(1)}%`}
+                              </span>
                             </>
                           )}
                         </span>
@@ -737,7 +857,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <Link href="/tier" className="arena-brawler-nav-btn is-tier group">
               <span className="inline-flex items-center gap-2.5 min-w-0">
                 <Trophy aria-hidden="true" className="w-4 h-4 text-purple-300 shrink-0" />
-                <span className="truncate">最強キャラランキング（Tier表）</span>
+                <span className="truncate">{isEn ? "Brawl Stars Tier List" : "最強キャラランキング（Tier表）"}</span>
               </span>
               <ArrowRight
                 aria-hidden="true"
@@ -747,7 +867,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
             <Link href="/brawlers" className="arena-brawler-nav-btn is-dir group">
               <span className="inline-flex items-center gap-2.5 min-w-0">
                 <Users aria-hidden="true" className="w-4 h-4 text-sky-400 shrink-0" />
-                <span className="truncate">キャラ一覧を見る</span>
+                <span className="truncate">{isEn ? "Browse All Brawlers" : "キャラ一覧を見る"}</span>
               </span>
               <ArrowRight
                 aria-hidden="true"
@@ -757,7 +877,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
           </div>
         </section>
 
-        <FaqSection id="faq-brawler" items={brawlerFaq(data)} defaultOpenCount={1} />
+        <FaqSection id="faq-brawler" items={brawlerFaq(data, locale)} defaultOpenCount={1} />
       </div>
     </div>
   )

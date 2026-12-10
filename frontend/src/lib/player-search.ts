@@ -1,3 +1,5 @@
+import type { Locale } from "./i18n"
+
 export type SearchTarget = "player" | "club"
 
 export type SuggestionSearchState = "idle" | "searching" | "results" | "empty"
@@ -41,10 +43,37 @@ export function shouldShowSuggestionPanel(
 }
 
 /**
- * Build consistent Japanese guidance copy when name search returns no matches.
+ * Build consistent localized guidance copy when name search returns no matches.
  */
-export function getSearchNoMatchGuidance(target: SearchTarget, query: string): SearchNoMatchGuidance {
+export function getSearchNoMatchGuidance(target: SearchTarget, query: string, locale: Locale = "ja"): SearchNoMatchGuidance {
   const cleanQuery = query.trim()
+  if (locale === "en") {
+    if (target === "club") {
+      return {
+        title: cleanQuery
+          ? `No club found matching "${cleanQuery}"`
+          : "No matching club found",
+        reason: "Clubs that have not been indexed in BRAWL LAB yet won't appear in name suggestions.",
+        tagInstruction: "Enter the club tag starting with # (letters and numbers) to look it up directly.",
+        howToFindTag: "Open the Club screen in Brawl Stars to find the alphanumeric tag starting with # right next to the club name.",
+        switchButtonLabel: "Search by # Club Tag",
+        footerHint: "Can't find your club? Try searching with its # club tag directly.",
+      }
+    }
+
+    return {
+      title: cleanQuery
+        ? `No player found matching "${cleanQuery}"`
+        : "No matching player found",
+      reason: "Due to how Brawl Stars works, players who haven't been indexed in BRAWL LAB yet won't show up in name search.",
+      tagInstruction: "For your first lookup, enter your player tag starting with # (letters and numbers).",
+      howToFindTag: "Tap your profile icon in the top-left of the Brawl Stars home screen—your # player tag is displayed right below your avatar.",
+      afterFirstSearch: "Once you search by player tag once, your profile is saved and searchable by name next time.",
+      switchButtonLabel: "Search by # Player Tag",
+      footerHint: "Don't see your account? Enter your # player tag for your first lookup.",
+    }
+  }
+
   if (target === "club") {
     return {
       title: cleanQuery

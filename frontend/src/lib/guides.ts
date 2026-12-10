@@ -1,3 +1,6 @@
+import type { Locale } from "./i18n"
+import { GUIDES_EN, guidesIndexCopyEn } from "./guides.en"
+
 export interface GuideRelatedLink {
   href: string
   label: string
@@ -1098,8 +1101,18 @@ export const GUIDES: readonly GuideArticle[] = [
 ] as const
 
 const GUIDE_MAP = new Map<string, GuideArticle>(GUIDES.map(guide => [guide.slug, guide]))
+const GUIDE_MAP_EN = new Map<string, GuideArticle>(GUIDES_EN.map(guide => [guide.slug, guide]))
 
-export function getGuideBySlug(slug: string): GuideArticle | null {
+export function getGuides(locale: Locale = "ja"): readonly GuideArticle[] {
+  return locale === "en" ? GUIDES_EN : GUIDES
+}
+
+export function getGuidesIndexCopy(locale: Locale = "ja") {
+  return locale === "en" ? guidesIndexCopyEn : guidesIndexCopy
+}
+
+export function getGuideBySlug(slug: string, locale: Locale = "ja"): GuideArticle | null {
+  if (locale === "en") return GUIDE_MAP_EN.get(slug) ?? GUIDE_MAP.get(slug) ?? null
   return GUIDE_MAP.get(slug) ?? null
 }
 

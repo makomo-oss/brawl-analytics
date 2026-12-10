@@ -1,7 +1,10 @@
+"use client"
+
 import Link from "@/components/document-link"
 import { FanContentNotice } from "@/components/fan-content-notice"
 import { ABOUT_REVISED } from "@/lib/about"
 import { jstDate } from "@/lib/dates"
+import { useLocale } from "@/lib/locale-context"
 
 const card = "rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3 min-w-0"
 const heading = "text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight bg-gradient-to-r from-primary via-purple-400 to-cyan-400 bg-clip-text text-transparent"
@@ -16,7 +19,87 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export default function AboutView() {
-  const revised = jstDate(ABOUT_REVISED)
+  const locale = useLocale()
+  const revised = jstDate(ABOUT_REVISED, locale)
+
+  if (locale === "en") {
+    return <div className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
+      <header className="space-y-3">
+        <h1 className={heading}>About BRAWL LAB &amp; Methodology</h1>
+        <p className={text}>BRAWL LAB is a free, unofficial Brawl Stars fan tool providing player stats lookup, brawler tier lists, win rates by mode and map, matchup analytics, and a Ranked ban/pick draft assistant. Maintained by the BRAWL LAB Team.</p>
+      </header>
+      <Section id="operator" title="Site Information">
+        <dl className="grid gap-3 sm:grid-cols-[10rem_1fr] text-sm leading-relaxed">
+          <dt className="font-bold text-zinc-200">Site Name</dt>
+          <dd className="text-muted-foreground">BRAWL LAB</dd>
+          <dt className="font-bold text-zinc-200">Maintainer</dt>
+          <dd className="text-muted-foreground">BRAWL LAB Team (independent unofficial fan project)</dd>
+          <dt className="font-bold text-zinc-200">Editorial Policy</dt>
+          <dd className="text-muted-foreground">We publish free, data-driven tier evaluations, matchup analyses, and Ranked strategy guides grounded in real match logs from the official Brawl Stars API.</dd>
+          <dt className="font-bold text-zinc-200">Public Repository</dt>
+          <dd className="text-muted-foreground break-all">
+            <a href="https://github.com/makomo-oss/brawl-analytics" target="_blank" rel="noopener noreferrer" className={extLink}>
+              https://github.com/makomo-oss/brawl-analytics
+            </a>
+          </dd>
+          <dt className="font-bold text-zinc-200">Contact</dt>
+          <dd className="text-muted-foreground">
+            For feature requests, bug reports, data corrections, or removal inquiries, please use our <Link href="/contact" className={extLink}>Contact Form</Link>.
+          </dd>
+        </dl>
+      </Section>
+      <Section id="source" title="Data Sources">
+        <p className={text}>All statistics, game metadata, and visual assets on this site come from the official API and community resources listed below:</p>
+        <ul className={`${text} list-disc pl-5 space-y-2`}>
+          <li><strong className="text-zinc-200">Official Brawl Stars API (Supercell)</strong>: Battle logs, player profiles, and club data. Match records are collected roughly every 30 minutes and include battles from players who look up or sync their stats on this site.</li>
+          <li><strong className="text-zinc-200"><a href="https://brawlapi.com/" target="_blank" rel="noopener noreferrer" className={extLink}>Brawlify / BrawlAPI</a></strong>: Brawler, mode, map, profile icon, ranked badge, and gear/Star Power images (<code className="text-xs">cdn.brawlify.com</code>) and localized metadata.</li>
+          <li><strong className="text-zinc-200"><a href="https://brawlstars.fandom.com/" target="_blank" rel="noopener noreferrer" className={extLink}>Brawl Stars Wiki (Fandom)</a></strong>: Supplementary rarity and localization details for newly released brawlers (used under <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer" className={extLink}>CC BY-SA</a>).</li>
+          <li><strong className="text-zinc-200">BSInfo CDN (<code className="text-xs">cdn.bsinfox.com</code>)</strong>: Hypercharge icon images displayed on player profile pages.</li>
+        </ul>
+      </Section>
+      <Section id="method" title="Statistical Methodology">
+        <ul className={`${text} list-disc pl-5 space-y-2`}>
+          <li>We aggregate battles from the past 60 days with heavier weighting on the most recent 30 days. Match counts reflect per-player battle entries (if multiple tracked players appear in one match, each entry is counted).</li>
+          <li>&quot;Global&quot; includes all recorded battles, while &quot;Ranked (Mythic+)&quot; isolates Ranked matches played at Mythic rank or above. The two cohorts are never mixed.</li>
+          <li>Tier scores combine win-rate strength relative to mode/map averages (70% weight) with pick rate (30% weight). Both Global and Ranked tiers use dynamic thresholds based on each scope&apos;s score distribution.</li>
+          <li>Low-sample brawlers are conservatively dampened, and brawlers with fewer than 20 recorded entries are marked &quot;Low sample&quot; without a tier. Pages with insufficient data are excluded from search indexing.</li>
+          <li>Recommended maps are ranked by the lower bound of the 95% confidence interval for win rate to prevent tiny-sample flukes from topping the list. Matchup and synergy rates are adjusted for team performance when a brawler appears on the opposing or allied side.</li>
+        </ul>
+      </Section>
+      <Section id="update" title="Update Schedule">
+        <p className={text}>Statistics are recomputed twice daily (around 19:00 UTC and 07:00 UTC) and reflected across pages within 5 minutes. Every stats page displays its latest aggregation timestamp.</p>
+      </Section>
+      <Section id="privacy" title="Player Data &amp; Privacy">
+        <p className={text}>Stored battle logs are automatically purged after 60 days. Automatic stat syncing runs only when explicitly enabled on a player page. Public stats and machine-readable datasets never include personally identifiable information such as player tags. For details on Google AdSense, cookies, external transmissions, and contact form data, see our <Link href="/privacy" className={extLink}>Privacy Policy</Link>.</p>
+      </Section>
+      <Section id="data" title="Machine-Readable Data">
+        <p className={text}>We publish structured indexes and JSON endpoints for researchers, tools, and AI assistants:</p>
+        <ul className={`${text} list-disc pl-5 space-y-1`}>
+          <li><a className={extLink} href="/llms.txt">/llms.txt</a> (site overview and current top brawlers)</li>
+          <li><a className={extLink} href="/llms-full.txt">/llms-full.txt</a> (all brawler stats plus mode and map index)</li>
+          <li><a className={extLink} href="/data/index.json">/data/index.json</a> (dataset directory)</li>
+          <li><a className={extLink} href="/data/catalog.jsonld">/data/catalog.jsonld</a> (JSON-LD data catalog)</li>
+        </ul>
+      </Section>
+      <Section id="citation" title="Citations &amp; Data Reuse">
+        <p className={text}>You are welcome to cite or reuse statistics from this site and our public JSON endpoints (under /data/) in articles, videos, or tools free of charge, provided you credit &quot;BRAWL LAB (https://brawl-lab.sozai-hub.com)&quot; along with the aggregation timestamp. Rankings and win rates change with every update.</p>
+      </Section>
+      <Section id="disclaimer" title="Disclaimer">
+        <p className={text}><FanContentNotice linkClassName={extLink} /> Statistics are informational estimates based on recorded matches and do not guarantee in-game outcomes. See our <Link href="/terms" className={extLink}>Terms of Service</Link> for full terms.</p>
+      </Section>
+      <p className="text-xs text-muted-foreground">
+        {revised && <>Last revised: <time dateTime={revised.iso}>{revised.long}</time> · </>}
+        <Link href="/terms" className={extLink}>Terms of Service</Link>
+        {" · "}
+        <Link href="/privacy" className={extLink}>Privacy Policy</Link>
+        {" · "}
+        <Link href="/contact" className={extLink}>Contact</Link>
+        {" · "}
+        <Link href="/tier" className={extLink}>View Brawler Tier List</Link>
+      </p>
+    </div>
+  }
+
   return <div className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
     <header className="space-y-3">
       <h1 className={heading}><span className="inline-block">ブロラボについて・</span><span className="inline-block">集計方法</span></h1>

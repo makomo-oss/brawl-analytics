@@ -4,14 +4,12 @@ import { useBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { useState, useEffect, useRef } from "react";
 import Link from "@/components/document-link";
 import { useRouter } from "next/navigation";
-import { Search, Trophy, Swords, ArrowRight, Sparkles, TrendingUp, TrendingDown, Clock, Shield, Cpu, Bot, User, Flame, Users, AlertCircle, Loader2, BarChart3 } from "lucide-react";
+import { Search, ArrowRight, TrendingUp, TrendingDown, Clock, User, Flame, Users, AlertCircle, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { getBrawlerInfo, getRankImage } from "@/lib/brawlers";
 import { API_URL } from "@/lib/config";
@@ -28,7 +26,9 @@ import { DataSummary } from "@/components/data-summary";
 import { isValidBrawlTagFormat, normalizeBrawlTag } from "@/lib/brawl-tag";
 import { shouldQueryNameSuggestions, shouldShowSuggestionPanel, type SuggestionSearchState } from "@/lib/player-search";
 import { SearchNoMatchNotice, SearchTagHintFooter, SuggestionEmptyGuidance } from "@/components/player-search-guidance";
-import { GUIDES } from "@/lib/guides";
+import { getGuides } from "@/lib/guides";
+import { useLocale } from "@/lib/locale-context";
+import { localizePath } from "@/lib/i18n";
 
 interface RecentSearch {
   tag: string;
@@ -37,11 +37,15 @@ interface RecentSearch {
 
 export default function CockpitHomePage({ initialTierData, initialMatchups }: { initialTierData: TierListData; initialMatchups: InitialMatchups }) {
   useBrawlerCatalog()
+  const locale = useLocale();
+  const isEn = locale === "en";
+  const numberLocale = isEn ? "en-US" : "ja-JP";
+  const guides = getGuides(locale);
   const router = useRouter();
   const [searchInput, setSearchInput] = useState("");
   const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
   // Server payload only, so the hydrated text matches the HTML.
-  const homeSummary = tierSummary(initialTierData, "gachi");
+  const homeSummary = tierSummary(initialTierData, "gachi", undefined, undefined, locale);
   const [tierData, setTierData] = useState<any>(initialTierData);
   const [loadingTier, setLoadingTier] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -181,7 +185,6 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       if (!normalized) return;
       const cleanTag = `#${normalized}`;
 
-      // 履歴保存
       try {
         const updated = [
           { tag: cleanTag, name: overrideName || cleanTag },
@@ -194,7 +197,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       }
 
       setCandidateModalOpen(false);
-      router.push(`/player?tag=${encodeURIComponent(normalized)}`);
+      router.push(localizePath(`/player?tag=${encodeURIComponent(normalized)}`, locale));
       return;
     }
 
@@ -205,7 +208,11 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
     if (raw.startsWith("#")) {
       const normalized = normalizeBrawlTag(raw);
       if (!normalized || !isValidBrawlTagFormat(normalized)) {
-        setSearchError("有効なプレイヤータグ（#の後に3〜15文字の英数字）を入力してください。");
+        setSearchError(
+          isEn
+            ? "Please enter a valid player tag (# followed by 3–15 letters or numbers)."
+            : "有効なプレイヤータグ（#の後に3〜15文字の英数字）を入力してください。",
+        );
         return;
       }
       const cleanTag = `#${normalized}`;
@@ -217,7 +224,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         setRecentSearches(updated);
         localStorage.setItem("burolabo_recent_searches", JSON.stringify(updated));
       } catch {}
-      router.push(`/player?tag=${encodeURIComponent(normalized)}`);
+      router.push(localizePath(`/player?tag=${encodeURIComponent(normalized)}`, locale));
       return;
     }
 
@@ -226,19 +233,21 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
     try {
       const res = await fetch(`${API_URL}/player/search?q=${encodeURIComponent(raw)}`);
       if (!res.ok) {
-        setSearchError("検索に失敗しました。時間をおいて再試行するか、#から始まるプレイヤータグを入力してください。");
+        setSearchError(
+          isEn
+            ? "Search failed. Please try again later or enter a player tag starting with #."
+            : "検索に失敗しました。時間をおいて再試行するか、#から始まるプレイヤータグを入力してください。",
+        );
         return;
       }
       const list = await res.json();
       if (Array.isArray(list) && list.length > 0) {
         if (list.length === 1) {
-          // 候補が1件のみの場合は即座にそのプレイヤーへジャンプ
           const p = list[0];
           const pTag = p.player_tag || p.tag || raw;
           handleSearch(pTag, p.name);
           return;
         } else {
-          // 複数件ヒットした場合は候補一覧モーダルを表示
           setCandidates(list);
           setCandidateModalOpen(true);
           setIsSearching(false);
@@ -246,7 +255,6 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         }
       }
 
-      // 候補が0件の場合: 有効なタグ文字種(3-15文字)に一致する場合のみタグとして試行
       if (isValidBrawlTagFormat(raw)) {
         handleSearch(raw, `#${normalizeBrawlTag(raw)}`);
         return;
@@ -255,7 +263,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       setNoMatchQuery(raw);
     } catch (err) {
       console.error("Search error", err);
-      setSearchError("検索中にエラーが発生しました。");
+      setSearchError(isEn ? "An error occurred while searching." : "検索中にエラーが発生しました。");
     } finally {
       setIsSearching(false);
     }
@@ -321,9 +329,24 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       {/* ========================================================================= */}
       <section className="arena-home-hero">
         <div className="arena-hero-copy">
-        <p className="arena-home-kicker"><span aria-hidden="true">✦</span> ブロラボ / ブロスタ攻略・分析ツール</p>
-        <h1 className="arena-home-title">勝ち筋、<br /><span>見つけた。</span></h1>
-        <p className="arena-home-description">ひらめきに、データをプラス。<br />プレイヤー戦績検索・環境Tier表・BAN/Pick支援を無料で。</p>
+        <p className="arena-home-kicker">
+          <span aria-hidden="true">✦</span>{" "}
+          {isEn ? "BRAWL LAB / BRAWL STARS META ANALYTICS" : "ブロラボ / ブロスタ攻略・分析ツール"}
+        </p>
+        <h1 className="arena-home-title">
+          {isEn ? (
+            <>Find your<br /><span>win condition.</span></>
+          ) : (
+            <>勝ち筋、<br /><span>見つけた。</span></>
+          )}
+        </h1>
+        <p className="arena-home-description">
+          {isEn ? (
+            <>Back your instincts with real match data.<br />Free player stats, live meta tier lists, and Ranked ban/pick draft tools.</>
+          ) : (
+            <>ひらめきに、データをプラス。<br />プレイヤー戦績検索・環境Tier表・BAN/Pick支援を無料で。</>
+          )}
+        </p>
 
         {/* 検索入力ボックス (大きく押しやすい主役UI) */}
         <div ref={searchContainerRef} className="arena-search-region">
@@ -340,8 +363,8 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
             <Input
               ref={searchInputRef}
               type="text"
-              placeholder="プレイヤータグ (#...) または名前"
-              aria-label="プレイヤータグまたは名前"
+              placeholder={isEn ? "Player Tag (#...) or Name" : "プレイヤータグ (#...) または名前"}
+              aria-label={isEn ? "Player tag or name" : "プレイヤータグまたは名前"}
               value={searchInput}
               onChange={(e) => {
                 setSearchInput(e.target.value);
@@ -361,7 +384,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
               disabled={isSearching}
               className="arena-search-button"
             >
-              {isSearching ? "検索中..." : "分析する"}
+              {isSearching ? (isEn ? "Searching..." : "検索中...") : (isEn ? "Analyze" : "分析する")}
             </Button>
           </form>
 
@@ -387,7 +410,9 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           {shouldShowSuggestionPanel(showSuggestions, suggestionState, suggestions.length, searchInput) && (
             <div className="arena-search-suggestions absolute top-full left-0 right-0 mt-2 bg-zinc-900/95 border border-zinc-700/80 rounded-xl shadow-2xl backdrop-blur-md overflow-hidden z-50 text-left">
               {suggestionState === "searching" ? (
-                <div className="p-3 text-xs sm:text-sm text-zinc-400 text-center animate-pulse">検索中...</div>
+                <div className="p-3 text-xs sm:text-sm text-zinc-400 text-center animate-pulse">
+                  {isEn ? "Searching..." : "検索中..."}
+                </div>
               ) : suggestionState === "empty" ? (
                 <SuggestionEmptyGuidance
                   target="player"
@@ -397,13 +422,13 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
               ) : (
                 <>
                   <div className="p-2 border-b border-zinc-800 text-[11px] font-medium text-zinc-400 flex items-center justify-between">
-                    <span>検索候補（クリックで即時分析）</span>
-                    <span className="text-[10px] text-zinc-500">{suggestions.length}件</span>
+                    <span>{isEn ? "Matches (click to analyze)" : "検索候補（クリックで即時分析）"}</span>
+                    <span className="text-[10px] text-zinc-500">{isEn ? `${suggestions.length} found` : `${suggestions.length}件`}</span>
                   </div>
                   <div className="max-h-64 overflow-y-auto divide-y divide-zinc-800/60">
                     {suggestions.map((p: any) => {
                       const pTag = p.player_tag || p.tag;
-                      const rank = p.highest_ranked_rank > 0 ? getRankImage(p.highest_ranked_rank) : null;
+                      const rank = p.highest_ranked_rank > 0 ? getRankImage(p.highest_ranked_rank, locale) : null;
                       return (
                         <button
                           key={pTag}
@@ -423,13 +448,13 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
                             {rank && (
-                              <div className="flex items-center gap-1 bg-zinc-800/80 px-2 py-0.5 rounded-full border border-zinc-700/60" title={`最高ランク: ${rank.name} ${rank.tier}`}>
+                              <div className="flex items-center gap-1 bg-zinc-800/80 px-2 py-0.5 rounded-full border border-zinc-700/60" title={isEn ? `Highest Rank: ${rank.name} ${rank.tier}` : `最高ランク: ${rank.name} ${rank.tier}`}>
                                 <img src={rank.url} alt={rank.name} className="w-5 h-5 object-contain" />
                                 <span className="text-[11px] font-bold text-zinc-300">{rank.tier}</span>
                               </div>
                             )}
                             <div className="text-right text-xs">
-                              <div className="font-bold text-amber-400">🏆 {p.trophies?.toLocaleString()}</div>
+                              <div className="font-bold text-amber-400">🏆 {p.trophies?.toLocaleString(numberLocale)}</div>
                             </div>
                           </div>
                         </button>
@@ -447,7 +472,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         {recentSearches.length > 0 && (
           <div className="arena-recent-searches">
             <span className="flex items-center gap-1 text-zinc-500 font-medium">
-              <Clock className="w-3.5 h-3.5" /> 履歴:
+              <Clock className="w-3.5 h-3.5" /> {isEn ? "Recent:" : "履歴:"}
             </span>
             {recentSearches.map((item) => {
               const normalizeTag = (v: string) => v.trim().replace(/^#+/, "").toUpperCase();
@@ -471,9 +496,9 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       </section>
 
       <ArenaToolCards />
-      <nav aria-label="モード・マップのランキング" className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-        <Link href="/modes" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">モード別ランキング</Link>
-        <Link href="/maps" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">マップ別ランキング</Link>
+      <nav aria-label={isEn ? "Mode and map rankings" : "モード・マップのランキング"} className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+        <Link href="/modes" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">{isEn ? "Rankings by Mode" : "モード別ランキング"}</Link>
+        <Link href="/maps" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">{isEn ? "Rankings by Map" : "マップ別ランキング"}</Link>
       </nav>
 
       {/* ========================================================================= */}
@@ -485,18 +510,20 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
             <div className="flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" />
               <SheetTitle className="text-lg font-bold text-white">
-                プレイヤーの選択（{candidates.length}件の候補）
+                {isEn ? `Select a Player (${candidates.length} matches)` : `プレイヤーの選択（${candidates.length}件の候補）`}
               </SheetTitle>
             </div>
             <SheetDescription className="text-xs text-zinc-400">
-              「{searchInput}」に一致するプレイヤーが見つかりました。該当するプレイヤーを選択してください。
+              {isEn
+                ? `Multiple players matched "${searchInput}". Choose the account you want to inspect.`
+                : `「${searchInput}」に一致するプレイヤーが見つかりました。該当するプレイヤーを選択してください。`}
             </SheetDescription>
           </SheetHeader>
 
           <div className="flex-1 overflow-y-auto p-3 sm:p-4 pb-safe space-y-2 divide-y divide-zinc-800/50">
             {candidates.map((p: any) => {
               const pTag = p.player_tag || p.tag;
-              const rank = p.highest_ranked_rank > 0 ? getRankImage(p.highest_ranked_rank) : null;
+              const rank = p.highest_ranked_rank > 0 ? getRankImage(p.highest_ranked_rank, locale) : null;
               return (
                 <button
                   key={pTag}
@@ -521,18 +548,18 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
 
                   <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     {rank && (
-                      <div className="flex items-center gap-1.5 bg-zinc-800/80 px-2.5 py-1 rounded-xl border border-zinc-700/60" title={`最高ランク: ${rank.name} ${rank.tier}`}>
+                      <div className="flex items-center gap-1.5 bg-zinc-800/80 px-2.5 py-1 rounded-xl border border-zinc-700/60" title={isEn ? `Highest Rank: ${rank.name} ${rank.tier}` : `最高ランク: ${rank.name} ${rank.tier}`}>
                         <img src={rank.url} alt={rank.name} className="w-6 h-6 object-contain" />
                         <span className="text-xs font-bold text-zinc-200">{rank.tier}</span>
                       </div>
                     )}
                     <div className="text-right">
                       <div className="font-extrabold text-sm text-amber-400">
-                        🏆 {p.trophies?.toLocaleString()}
+                        🏆 {p.trophies?.toLocaleString(numberLocale)}
                       </div>
                       {p.highest_trophies > 0 && (
                         <div className="text-[11px] text-zinc-500">
-                          最高 {p.highest_trophies?.toLocaleString()}
+                          {isEn ? `Best ${p.highest_trophies?.toLocaleString(numberLocale)}` : `最高 ${p.highest_trophies?.toLocaleString(numberLocale)}`}
                         </div>
                       )}
                     </div>
@@ -553,14 +580,14 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           <div className="flex items-center gap-2 min-w-0">
             <Flame className="w-5 h-5 text-rose-500 shrink-0" />
             <h2 id="arena-meta-title" className="arena-section-title">
-              今日のガチバトル環境速報 (Tier S+ / S)
+              {isEn ? "Today's Ranked Meta Snapshot (Tier S+ / S)" : "今日のガチバトル環境速報 (Tier S+ / S)"}
             </h2>
           </div>
           <Link
             href="/tier"
             className="text-xs font-semibold text-primary hover:text-primary/80 inline-flex items-center gap-1 min-h-11 transition-colors py-2 shrink-0"
           >
-            最強キャラ・Tier表を見る <ArrowRight className="w-3.5 h-3.5" />
+            {isEn ? "View Full Tier List" : "最強キャラ・Tier表を見る"} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
@@ -573,10 +600,10 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         ) : topMetaChars.length > 0 ? (
           <div className="arena-meta-grid">
             {topMetaChars.slice(0, 12).map((char) => {
-              const info = getBrawlerInfo(char.id);
+              const info = getBrawlerInfo(char.id, locale);
               const isSp = char.tier === "S+";
               return (
-                <BrawlerPreviewLink name={info.nameJa}
+                <BrawlerPreviewLink name={info.name}
                   key={char.id}
                   href={tierData?.characters?.[char.id]?.total_matches > 0 ? brawlerPath(char.id) : undefined}
                   onPreview={() => { void handleCharClick(char.id, char.tier) }}
@@ -595,7 +622,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                     {info.imageUrl && (
                       <img loading="lazy" decoding="async"
                         src={info.imageUrl}
-                        alt={info.nameJa}
+                        alt={info.name}
                         className="w-full h-full object-cover absolute inset-0 z-10"
                         onError={(e) => {
                           e.currentTarget.style.display = "none";
@@ -607,10 +634,10 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
 
                   <div className="arena-meta-copy">
                     <div className="arena-meta-name">
-                      {info.nameJa}
+                      {info.name}
                     </div>
                     <div className="arena-meta-win">
-                      勝率 {char.win_rate}%
+                      {isEn ? `Win Rate ${char.win_rate}%` : `勝率 ${char.win_rate}%`}
                     </div>
                   </div>
                 </BrawlerPreviewLink>
@@ -619,7 +646,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           </div>
         ) : (
           <div className="p-6 text-center text-sm text-zinc-500 bg-zinc-900/40 rounded-2xl border border-zinc-800">
-            環境データを読み込み中...
+            {isEn ? "Loading meta data..." : "環境データを読み込み中..."}
           </div>
         )}
         <DataSummary summary={homeSummary} className="text-xs sm:text-sm" />
@@ -632,10 +659,16 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         <span className="arena-directory-icon"><Users aria-hidden="true" /></span>
         <div>
           <p className="arena-section-eyebrow">FIND YOUR NEXT MAIN</p>
-          <h2 id="arena-directory-title">次の相棒を、見つけよう。</h2>
-          <p>キャラごとの勝率や対面相性をチェック。気になるキャラから、分析を深めよう。</p>
+          <h2 id="arena-directory-title">{isEn ? "Find your next main." : "次の相棒を、見つけよう。"}</h2>
+          <p>
+            {isEn
+              ? "Compare win rates, best maps, and head-to-head matchups across every brawler."
+              : "キャラごとの勝率や対面相性をチェック。気になるキャラから、分析を深めよう。"}
+          </p>
         </div>
-        <BrawlerDirectoryLink className="arena-directory-action">キャラ一覧を見る<ArrowRight aria-hidden="true" /></BrawlerDirectoryLink>
+        <BrawlerDirectoryLink className="arena-directory-action">
+          {isEn ? "Browse All Brawlers" : "キャラ一覧を見る"}<ArrowRight aria-hidden="true" />
+        </BrawlerDirectoryLink>
       </section>
 
       {/* ========================================================================= */}
@@ -645,22 +678,24 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <div className="space-y-1 min-w-0">
             <h2 id="arena-guides-title" className="arena-section-title">
-              ブロスタ攻略ガイド・データ活用解説
+              {isEn ? "Brawl Stars Strategy & Data Guides" : "ブロスタ攻略ガイド・データ活用解説"}
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              ガチバトルのBAN・ピック戦略から、勝率・信頼区間の読み方、モード別の立ち回りまでを解説しています。
+              {isEn
+                ? "Learn Ranked ban/pick strategy, how to interpret win rates and confidence intervals, and mode-by-mode fundamentals."
+                : "ガチバトルのBAN・ピック戦略から、勝率・信頼区間の読み方、モード別の立ち回りまでを解説しています。"}
             </p>
           </div>
           <Link
             href="/guides"
             className="text-xs font-semibold text-primary hover:text-primary/80 inline-flex items-center gap-1 min-h-11 transition-colors py-2 shrink-0"
           >
-            すべての攻略ガイドを見る <ArrowRight className="w-3.5 h-3.5" />
+            {isEn ? "View All Guides" : "すべての攻略ガイドを見る"} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {GUIDES.map((guide) => (
+          {guides.map((guide) => (
             <article
               key={guide.slug}
               className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 flex flex-col justify-between gap-3 hover:border-primary/40 transition-colors"
@@ -682,7 +717,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                 href={`/guides/${guide.slug}`}
                 className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline pt-1"
               >
-                解説を読む <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                {isEn ? "Read guide" : "解説を読む"} <ArrowRight className="w-3 h-3" aria-hidden="true" />
               </Link>
             </article>
           ))}
@@ -696,29 +731,30 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
             <>
               <SheetHeader className="p-4 pr-12 sm:p-6 sm:pr-12 pb-4 border-b border-zinc-800 flex flex-row items-center gap-3 sm:gap-4">
                 <Avatar className="w-16 h-16 rounded-xl border-2 border-primary/40 shadow-md">
-                  <AvatarImage src={getBrawlerInfo(selectedChar.id).imageUrl} />
+                  <AvatarImage src={getBrawlerInfo(selectedChar.id, locale).imageUrl} />
                   <AvatarFallback>{selectedChar.id}</AvatarFallback>
                 </Avatar>
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <SheetTitle className="text-xl font-black text-white">
-                      {getBrawlerInfo(selectedChar.id).nameJa}
+                      {getBrawlerInfo(selectedChar.id, locale).name}
                     </SheetTitle>
                     <Badge className="bg-primary text-primary-foreground text-xs font-bold">
                       Tier {selectedChar.tier}
                     </Badge>
                   </div>
                   <SheetDescription className="text-xs text-zinc-400">
-                    環境スコア: {selectedChar.score} / {selectedChar.total_matches?.toLocaleString()}試合
+                    {isEn
+                      ? `Meta Score: ${selectedChar.score} / ${selectedChar.total_matches?.toLocaleString(numberLocale)} matches`
+                      : `環境スコア: ${selectedChar.score} / ${selectedChar.total_matches?.toLocaleString(numberLocale)}試合`}
                   </SheetDescription>
-                  {tierData?.characters?.[selectedChar.id]?.total_matches > 0 && <a href={brawlerPath(selectedChar.id)} className="inline-flex items-center gap-1 min-h-9 py-1 text-xs text-primary hover:underline" onClick={event => {
+                  {tierData?.characters?.[selectedChar.id]?.total_matches > 0 && <a href={localizePath(brawlerPath(selectedChar.id), locale)} className="inline-flex items-center gap-1 min-h-9 py-1 text-xs text-primary hover:underline" onClick={event => {
                     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    // Activity retains this page. Unmount the portal before its effects stop.
                     ++detailRequestRef.current;
                     setSheetOpen(false);
                     setSelectedChar(null);
                   }}>
-                    詳細ページを見る<ArrowRight className="w-3 h-3" />
+                    {isEn ? "View full brawler page" : "詳細ページを見る"}<ArrowRight className="w-3 h-3" />
                   </a>}
                 </div>
               </SheetHeader>
@@ -727,7 +763,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                 {/* 3指標カード */}
                 <div className="grid grid-cols-3 gap-2 mb-6">
                   <div className="bg-zinc-900/60 p-2.5 sm:p-3 rounded-xl border border-zinc-800 text-center">
-                    <div className="text-[10px] text-zinc-400">総合勝率</div>
+                    <div className="text-[10px] text-zinc-400">{isEn ? "Win Rate" : "総合勝率"}</div>
                     <div className={`text-sm sm:text-base font-black whitespace-nowrap tabular-nums ${
                       selectedChar.win_rate >= 55 ? "text-emerald-400" : selectedChar.win_rate >= 50 ? "text-cyan-400" : "text-amber-400"
                     }`}>
@@ -735,15 +771,15 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                     </div>
                   </div>
                   <div className="bg-zinc-900/60 p-2.5 sm:p-3 rounded-xl border border-zinc-800 text-center">
-                    <div className="text-[10px] text-zinc-400">使用率</div>
+                    <div className="text-[10px] text-zinc-400">{isEn ? "Pick Rate" : "使用率"}</div>
                     <div className="text-sm sm:text-base font-black whitespace-nowrap tabular-nums text-primary">
                       {selectedChar.use_rate}%
                     </div>
                   </div>
                   <div className="bg-zinc-900/60 p-2.5 sm:p-3 rounded-xl border border-zinc-800 text-center">
-                    <div className="text-[10px] text-zinc-400">分析試合</div>
+                    <div className="text-[10px] text-zinc-400">{isEn ? "Matches" : "分析試合"}</div>
                     <div className="text-sm sm:text-base font-black whitespace-nowrap tabular-nums text-zinc-200">
-                      {selectedChar.total_matches?.toLocaleString()}
+                      {selectedChar.total_matches?.toLocaleString(numberLocale)}
                     </div>
                   </div>
                 </div>
@@ -759,12 +795,12 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                     {/* 有利対面 (カモ) */}
                     <div>
                       <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 mb-2.5">
-                        <TrendingUp className="w-4 h-4" /> 有利な対面 TOP5（カモ）
+                        <TrendingUp className="w-4 h-4" /> {isEn ? "Best Matchups (Top 5)" : "有利な対面 TOP5（カモ）"}
                       </div>
                       {selectedChar.kamo && selectedChar.kamo.length > 0 ? (
                         <div className="space-y-1.5">
                           {selectedChar.kamo.slice(0, 5).map((k: any) => {
-                            const enemy = getBrawlerInfo(k.brawler);
+                            const enemy = getBrawlerInfo(k.brawler, locale);
                             return (
                               <div key={k.brawler} className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-950/20 border border-emerald-500/20">
                                 <div className="flex items-center gap-2">
@@ -772,30 +808,32 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                                     <AvatarImage src={enemy.imageUrl} />
                                     <AvatarFallback>{k.brawler[0]}</AvatarFallback>
                                   </Avatar>
-                                  <span className="text-xs font-bold text-zinc-200">{enemy.nameJa}</span>
+                                  <span className="text-xs font-bold text-zinc-200">{enemy.name}</span>
                                 </div>
                                 <div className="text-right">
                                   <div className="text-xs font-bold text-emerald-400">{k.win_rate}%</div>
-                                  <div className="text-[10px] text-zinc-500">{k.matches}戦</div>
+                                  <div className="text-[10px] text-zinc-500">{isEn ? `${k.matches} games` : `${k.matches}戦`}</div>
                                 </div>
                               </div>
                             );
                           })}
                         </div>
                       ) : (
-                        <div className="text-xs text-zinc-500 py-2">十分なサンプルデータがありません</div>
+                        <div className="text-xs text-zinc-500 py-2">
+                          {isEn ? "Not enough sample data yet." : "十分なサンプルデータがありません"}
+                        </div>
                       )}
                     </div>
 
                     {/* 不利対面 (天敵) */}
                     <div>
                       <div className="flex items-center gap-1.5 text-xs font-bold text-rose-400 mb-2.5">
-                        <TrendingDown className="w-4 h-4" /> 不利な対面 TOP5（天敵）
+                        <TrendingDown className="w-4 h-4" /> {isEn ? "Hardest Counters (Top 5)" : "不利な対面 TOP5（天敵）"}
                       </div>
                       {selectedChar.tenteki && selectedChar.tenteki.length > 0 ? (
                         <div className="space-y-1.5">
                           {selectedChar.tenteki.slice(0, 5).map((t: any) => {
-                            const enemy = getBrawlerInfo(t.brawler);
+                            const enemy = getBrawlerInfo(t.brawler, locale);
                             return (
                               <div key={t.brawler} className="flex items-center justify-between p-2.5 rounded-xl bg-rose-950/20 border border-rose-500/20">
                                 <div className="flex items-center gap-2">
@@ -803,18 +841,20 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                                     <AvatarImage src={enemy.imageUrl} />
                                     <AvatarFallback>{t.brawler[0]}</AvatarFallback>
                                   </Avatar>
-                                  <span className="text-xs font-bold text-zinc-200">{enemy.nameJa}</span>
+                                  <span className="text-xs font-bold text-zinc-200">{enemy.name}</span>
                                 </div>
                                 <div className="text-right">
                                   <div className="text-xs font-bold text-rose-400">{t.win_rate}%</div>
-                                  <div className="text-[10px] text-zinc-500">{t.matches}戦</div>
+                                  <div className="text-[10px] text-zinc-500">{isEn ? `${t.matches} games` : `${t.matches}戦`}</div>
                                 </div>
                               </div>
                             );
                           })}
                         </div>
                       ) : (
-                        <div className="text-xs text-zinc-500 py-2">十分なサンプルデータがありません</div>
+                        <div className="text-xs text-zinc-500 py-2">
+                          {isEn ? "Not enough sample data yet." : "十分なサンプルデータがありません"}
+                        </div>
                       )}
                     </div>
                   </div>

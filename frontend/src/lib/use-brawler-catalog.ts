@@ -25,7 +25,8 @@ export function applyBrawlerCatalog(payload: unknown, options: { notify?: boolea
     const key = row.name.trim().toLowerCase()
     if (["__proto__", "constructor", "prototype"].includes(key)) continue
     const old = BRAWLER_MAP[key]
-    const name = typeof row.nameJa === "string" && row.nameJa.trim() && !row.nameJa.includes("\ufffd") && row.nameJa.trim().toLowerCase() !== key ? row.nameJa.trim() : old?.ja || row.name
+    const enName = row.name.trim()
+    const name = typeof row.nameJa === "string" && row.nameJa.trim() && !row.nameJa.includes("\ufffd") && row.nameJa.trim().toLowerCase() !== key ? row.nameJa.trim() : old?.ja || enName
     let image = old?.imageUrl || ""
     if (typeof row.imageUrl === "string" && row.imageUrl) {
       try {
@@ -38,8 +39,8 @@ export function applyBrawlerCatalog(payload: unknown, options: { notify?: boolea
     const value = row.rarity
     const rarity: BrawlerRarity | null = value && Number.isInteger(value.id) && value.id >= 1 && value.id <= 1000 && typeof value.name === "string" && value.name.trim() && value.name.length <= 80
       ? { id: value.id, name: value.name.trim() } : old?.rarity || null
-    if (!old || old.ja !== name || old.imageUrl !== image || old.rarity?.id !== rarity?.id || old.rarity?.name !== rarity?.name) {
-      BRAWLER_MAP[key] = { ja: name, imageUrl: image, rarity }
+    if (!old || old.ja !== name || old.en !== enName || old.imageUrl !== image || old.rarity?.id !== rarity?.id || old.rarity?.name !== rarity?.name) {
+      BRAWLER_MAP[key] = { ja: name, en: enName, imageUrl: image, rarity }
       changed = true
     }
   }

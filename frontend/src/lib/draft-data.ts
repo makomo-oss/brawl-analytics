@@ -1,4 +1,5 @@
 import { fetchPublicStats, getCachedPublicStats } from "./public-stats-cache"
+import type { Locale } from "./i18n"
 
 export function draftDataUrls(api: string, mode: string, map: string) {
   const mapUrl = `${api}/meta/tier-list?type=gachi&sub_type=map&id=${encodeURIComponent(map)}&mode=${encodeURIComponent(mode)}`
@@ -30,11 +31,17 @@ export function fetchDraftBase(urls: DraftUrls) {
   return fetchPublicStats(urls.base)
 }
 
-export async function fetchDraftDetails(urls: DraftUrls) {
+export async function fetchDraftDetails(urls: DraftUrls, locale: Locale = "ja") {
   const [data, mode] = await Promise.all([
     fetchPublicStats(urls.details), fetchPublicStats(urls.mode)
   ])
-  if (!Object.keys(data.characters ?? {}).length) throw new Error("このマップのガチバトルデータが不足しています。別のマップを選択してください。")
+  if (!Object.keys(data.characters ?? {}).length) {
+    throw new Error(
+      locale === "en"
+        ? "Not enough Ranked match data for this map yet. Please select another map."
+        : "このマップのガチバトルデータが不足しています。別のマップを選択してください。"
+    )
+  }
   return withModeScores(data, mode)
 }
 

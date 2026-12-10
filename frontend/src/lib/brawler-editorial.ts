@@ -1,3 +1,8 @@
+import type { Locale } from "./i18n"
+import { BRAWLER_EDITORIALS_EN_PART1 } from "./brawler-editorial-en-part1"
+import { BRAWLER_EDITORIALS_EN_PART2 } from "./brawler-editorial-en-part2"
+import { BRAWLER_EDITORIALS_EN_PART3 } from "./brawler-editorial-en-part3"
+
 export interface BrawlerEditorial {
   role: string
   overview: string
@@ -1756,6 +1761,15 @@ const BRAWLER_EDITORIALS: Record<string, BrawlerEditorial> = {
 
 export const EDITORIAL_BRAWLER_COUNT = Object.keys(BRAWLER_EDITORIALS).length
 
-export function getBrawlerEditorial(slug: string): BrawlerEditorial | null {
+export const BRAWLER_EDITORIALS_EN: Record<string, BrawlerEditorial> = {
+  ...BRAWLER_EDITORIALS_EN_PART1,
+  ...BRAWLER_EDITORIALS_EN_PART2,
+  ...BRAWLER_EDITORIALS_EN_PART3,
+}
+
+export function getBrawlerEditorial(slug: string, locale: Locale = "ja"): BrawlerEditorial | null {
+  if (locale === "en") {
+    if (Object.hasOwn(BRAWLER_EDITORIALS_EN, slug)) return BRAWLER_EDITORIALS_EN[slug]
+  }
   return Object.hasOwn(BRAWLER_EDITORIALS, slug) ? BRAWLER_EDITORIALS[slug] : null
 }

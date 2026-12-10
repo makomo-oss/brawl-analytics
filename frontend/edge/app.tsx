@@ -26,17 +26,29 @@ import { createScrollHistory } from "./scroll-history"
 import { navigationDirection } from "@/lib/arena-navigation-motion"
 import type { BrawlerSnapshot } from "@/lib/brawler-page-data"
 import { applyBrawlerCatalog } from "@/lib/use-brawler-catalog"
+import { localeFromPath, localizePath, stripLocalePrefix, type Locale } from "@/lib/i18n"
+import { LocaleProvider } from "@/lib/locale-context"
 
-export type OverviewPage = ({ kind: "home"; path: "/" } | { kind: "tier"; path: "/tier" }) & {
+export type OverviewPage = ({ kind: "home"; path: string } | { kind: "tier"; path: string }) & {
+  locale?: Locale
   tierData: TierListData
   gachiTierData?: TierListData
   initialMatchups: InitialMatchups
   catalog?: BrawlerSnapshot["catalog"]
 }
-export type ToolPage = { kind: "player"; path: "/player" } | { kind: "about"; path: "/about" } | { kind: "privacy"; path: "/privacy" } | { kind: "contact"; path: "/contact" } | { kind: "terms"; path: "/terms" } | { kind: "guides"; path: "/guides" } | { kind: "guide"; path: string; slug: string } | { kind: "companion"; path: "/companion"; categories: DraftCategories }
+export type ToolPage =
+  | { kind: "player"; path: string; locale?: Locale }
+  | { kind: "about"; path: string; locale?: Locale }
+  | { kind: "privacy"; path: string; locale?: Locale }
+  | { kind: "contact"; path: string; locale?: Locale }
+  | { kind: "terms"; path: string; locale?: Locale }
+  | { kind: "guides"; path: string; locale?: Locale }
+  | { kind: "guide"; path: string; slug: string; locale?: Locale }
+  | { kind: "companion"; path: string; categories: DraftCategories; locale?: Locale }
 export type RuntimePage = PublicPage | OverviewPage | ToolPage
 
 function PageView({ page, href }: { page: RuntimePage; href: string }) {
+  const locale = page.locale || localeFromPath(page.path)
   if (page.kind === "player") return <>
     <PlayerHeader />
     <PlayerView defaultTag={new URL(href, "https://brawl-lab.sozai-hub.com").searchParams.get("tag") || ""} />
@@ -48,7 +60,7 @@ function PageView({ page, href }: { page: RuntimePage; href: string }) {
   if (page.kind === "terms") return <TermsView />
   if (page.kind === "guides") return <GuidesIndexView />
   if (page.kind === "guide") {
-    const guide = getGuideBySlug(page.slug)
+    const guide = getGuideBySlug(page.slug, locale)
     return guide ? <GuideDetailView guide={guide} /> : <GuidesIndexView />
   }
   if (page.kind === "companion") {
@@ -58,11 +70,14 @@ function PageView({ page, href }: { page: RuntimePage; href: string }) {
   return page.kind === "home" ? <HomeView initialTierData={page.tierData} initialMatchups={page.initialMatchups} /> : page.kind === "tier" ? <TierView initialTierData={page.tierData} initialGachiTierData={page.gachiTierData} initialMatchups={page.initialMatchups} /> : page.kind === "detail" ? <BrawlerDetailView data={page.data} /> : page.kind === "directory" ? <BrawlerDirectoryView entries={page.entries} /> : page.kind === "condition" ? <ConditionDetailView data={page.data} /> : <ConditionDirectoryView index={page.index} kind={page.category} />
 }
 
-const primaryPaths = new Set(["/", "/player", "/tier", "/brawlers", "/companion"])
+const primaryBasePaths = new Set(["/", "/player", "/tier", "/brawlers", "/companion"])
+const isPrimaryPath = (path: string) => primaryBasePaths.has(stripLocalePrefix(path))
 type Visit = { page: RuntimePage; href: string }
 
 function updateDocumentHead(html: string) {
   const source = new DOMParser().parseFromString(html, "text/html")
+  const lang = source.documentElement.getAttribute("lang")
+  if (lang) document.documentElement.setAttribute("lang", lang)
   // Only replace our metadata. Styles, runtime scripts and the app root persist.
   const selector = 'title, meta[name="description"], meta[name="robots"], meta[name^="twitter:"], meta[property^="og:"], link[rel="canonical"], link[rel="alternate"], link[rel="describedby"], script[type="application/ld+json"]'
   document.head.querySelectorAll(selector).forEach(node => node.remove())
@@ -85,7 +100,13 @@ export function App({ page }: { page: RuntimePage }) {
   const restore = useRef<{ scroll: number; hash: string } | null>(null)
   const navigate = useRef<Navigate>((href, mode) => mode === "replace" ? window.location.replace(href) : window.location.assign(href))
   const loader = useMemo(() => createRouteLoader(), [])
-  const router = useMemo(() => ({ push: (href: string) => navigate.current(href, "push"), replace: (href: string) => navigate.current(href, "replace") }), [])
+  const currentLocale: Locale = current.page.locale || localeFromPath(current.page.path)
+  const currentLocaleRef = useRef<Locale>(currentLocale)
+  currentLocaleRef.current = currentLocale
+  const router = useMemo(() => ({
+    push: (href: string) => navigate.current(localizePath(href, currentLocaleRef.current), "push"),
+    replace: (href: string) => navigate.current(localizePath(href, currentLocaleRef.current), "replace"),
+  }), [])
 
   useLayoutEffect(() => {
     displayedPath.current = current.page.path
@@ -155,14 +176,17 @@ export function App({ page }: { page: RuntimePage }) {
         applyBrawlerCatalog({ brawlers: routeDocument.page.catalog })
       }
       const visit = { page: routeDocument.page, href: nextHref }
-      const nextDirection = navigationDirection(displayedPath.current, url.pathname, mode, window.matchMedia("(max-width: 1023px)").matches)
+      const nextDirection = navigationDirection(
+        stripLocalePrefix(displayedPath.current),
+        stripLocalePrefix(url.pathname),
+        mode,
+        window.matchMedia("(max-width: 1023px)").matches,
+      )
       restore.current = { scroll, hash: url.hash }
       startTransition(() => {
         setVisits(previous => {
           const retained = previous.filter(row => row.page.path !== visit.page.path)
-          // Keep the five tool sessions. Public details remount so their
-          // document-local anchor/ARIA IDs never coexist with another detail.
-          return [...retained.filter(row => primaryPaths.has(row.page.path)), visit]
+          return [...retained.filter(row => isPrimaryPath(row.page.path)), visit]
         })
         setCurrent(visit)
         setDirection(nextDirection)
@@ -175,7 +199,7 @@ export function App({ page }: { page: RuntimePage }) {
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = findLink(event)
-      if (!link || link.hasAttribute("download") || link.hasAttribute("data-document-navigation") || (link.target && link.target !== "_self")) return
+      if (!link || link.hasAttribute("download") || link.hasAttribute("data-document-navigation") || link.hasAttribute("data-locale-switch") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href, location.href)
       if (url.origin !== location.origin || !isRuntimePath(url.pathname) || (url.pathname === location.pathname && url.search === location.search && url.hash)) return
       event.preventDefault()
@@ -186,7 +210,7 @@ export function App({ page }: { page: RuntimePage }) {
       if (!link?.closest(".arena-site-header, .arena-bottom-nav, .arena-tool-card")) return
       const url = new URL(link.href, location.href)
       if (hasLoadedAds() && isAdFreePath(url.pathname)) return
-      if (url.origin === location.origin && primaryPaths.has(url.pathname) && url.pathname !== location.pathname) void loader.load(url.pathname).catch(() => {})
+      if (url.origin === location.origin && isPrimaryPath(url.pathname) && url.pathname !== location.pathname) void loader.load(url.pathname).catch(() => {})
     }
     const onPop = (event: PopStateEvent) => {
       const scroll = scrollHistory.resolvePop(event.state)
@@ -199,9 +223,8 @@ export function App({ page }: { page: RuntimePage }) {
     window.addEventListener("scroll", onScroll, { passive: true })
     window.addEventListener("pagehide", onPageHide)
     return () => {
-      ++sequence.current
       history.scrollRestoration = originalRestoration
-      cancelAnimationFrame(scrollFrame)
+      if (scrollFrame) cancelAnimationFrame(scrollFrame)
       document.removeEventListener("click", onClick)
       document.removeEventListener("pointerover", onIntent)
       document.removeEventListener("focusin", onIntent)
@@ -209,26 +232,58 @@ export function App({ page }: { page: RuntimePage }) {
       window.removeEventListener("scroll", onScroll)
       window.removeEventListener("pagehide", onPageHide)
     }
-  }, [page, loader])
+  }, [loader, page])
 
-  return <RuntimeRouter.Provider value={router}><RuntimePathname.Provider value={current.page.path}>
-    <MainNav />
-    {pending && <div className="arena-route-progress" aria-hidden="true" />}
-    <div role="status" aria-live="polite" className="sr-only">{pending ? "画面を切り替えています" : revision ? "画面を切り替えました" : ""}</div>
-    <main id="main-content" tabIndex={-1} aria-busy={!!pending} data-arena-route={current.page.path} data-route-direction={direction} className="container mx-auto px-3 pt-2.5 pb-20 sm:px-6 sm:pt-6 sm:pb-24 lg:p-8 max-w-7xl">
-      {failure && <div role="alert" className="arena-route-error">
-        <p>画面を読み込めませんでした。接続を確認して、もう一度お試しください。</p>
-        <button type="button" onClick={() => navigate.current(failure.href, failure.mode)}>もう一度試す</button>
-        <a href={failure.href} data-document-navigation>ページを開き直す</a>
-      </div>}
-      {visits.map(visit => <Activity key={visit.page.path} mode={visit.page.path === current.page.path ? "visible" : "hidden"}>
-        <RuntimePathname.Provider value={visit.page.path}><RuntimeHref.Provider value={visit.href}>
-          <div className="arena-route-frame" data-current={visit.page.path === current.page.path ? "true" : undefined}>
-            <PageView page={visit.page} href={visit.href} />
-          </div>
-        </RuntimeHref.Provider></RuntimePathname.Provider>
-      </Activity>)}
-      <SiteFooter />
-    </main>
-  </RuntimePathname.Provider></RuntimeRouter.Provider>
+  const isEn = currentLocale === "en"
+  const activeBase = stripLocalePrefix(current.page.path)
+
+  return (
+    <LocaleProvider locale={currentLocale}>
+      <RuntimeRouter.Provider value={router}>
+        <RuntimePathname.Provider value={activeBase}>
+          <RuntimeHref.Provider value={current.href}>
+            <div className="min-h-screen flex flex-col">
+              <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-primary-foreground">
+                {isEn ? "Skip to main content" : "メインコンテンツへスキップ"}
+              </a>
+              <MainNav />
+              {pending && (
+                <div role="status" aria-live="polite" className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-primary/80 animate-pulse">
+                  <span className="sr-only">{isEn ? "Loading page..." : "ページを読み込み中..."}</span>
+                </div>
+              )}
+              {failure && (
+                <div role="alert" className="mx-auto mt-3 max-w-2xl px-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-100">
+                    <span>{isEn ? "Could not load the page. Check your connection and try again." : "ページの読み込みに失敗しました。通信状況をご確認のうえ再試行してください。"}</span>
+                    <button type="button" onClick={() => navigate.current(failure.href, failure.mode)} className="rounded-lg bg-rose-500/20 px-3 py-1 font-bold text-rose-100 hover:bg-rose-500/30">
+                      {isEn ? "Retry" : "再試行"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <main id="main-content" tabIndex={-1} className={`flex-1 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:pb-12 focus:outline-none arena-route-motion arena-route-${direction}`} data-route-revision={revision}>
+                {visits.map(visit => {
+                  const visible = visit.page.path === current.page.path
+                  const visitLocale = visit.page.locale || localeFromPath(visit.page.path)
+                  return (
+                    <Activity key={visit.page.path} mode={visible ? "visible" : "hidden"}>
+                      <LocaleProvider locale={visitLocale}>
+                        <RuntimePathname.Provider value={stripLocalePrefix(visit.page.path)}>
+                          <RuntimeHref.Provider value={visit.href}>
+                            <PageView page={visit.page} href={visit.href} />
+                            <SiteFooter />
+                          </RuntimeHref.Provider>
+                        </RuntimePathname.Provider>
+                      </LocaleProvider>
+                    </Activity>
+                  )
+                })}
+              </main>
+            </div>
+          </RuntimeHref.Provider>
+        </RuntimePathname.Provider>
+      </RuntimeRouter.Provider>
+    </LocaleProvider>
+  )
 }

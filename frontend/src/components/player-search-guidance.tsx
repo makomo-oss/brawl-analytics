@@ -2,6 +2,7 @@
 
 import { Hash, HelpCircle, Info } from "lucide-react"
 import { getSearchNoMatchGuidance, type SearchTarget } from "@/lib/player-search"
+import { useLocale } from "@/lib/locale-context"
 
 interface SuggestionEmptyGuidanceProps {
   target: SearchTarget
@@ -14,7 +15,8 @@ interface SuggestionEmptyGuidanceProps {
  * Uses polite status semantics so screen readers announce the guidance without interrupting typing.
  */
 export function SuggestionEmptyGuidance({ target, query, onSwitchToTag }: SuggestionEmptyGuidanceProps) {
-  const copy = getSearchNoMatchGuidance(target, query)
+  const locale = useLocale()
+  const copy = getSearchNoMatchGuidance(target, query, locale)
   return (
     <div role="status" aria-live="polite" className="p-3.5 sm:p-4 text-left space-y-2.5">
       <div className="flex items-start gap-2.5">
@@ -28,7 +30,7 @@ export function SuggestionEmptyGuidance({ target, query, onSwitchToTag }: Sugges
       <div className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-[11px] sm:text-xs text-[#b6c5e2] space-y-1 leading-relaxed">
         <p className="flex items-center gap-1.5 font-semibold text-[#ffe359]">
           <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          タグの確認方法
+          {locale === "en" ? "How to find your tag" : "タグの確認方法"}
         </p>
         <p>{copy.howToFindTag}</p>
         {copy.afterFirstSearch && <p className="text-[#94a3b8]">{copy.afterFirstSearch}</p>}
@@ -58,7 +60,8 @@ interface SearchNoMatchNoticeProps {
  * Shown below the search bar when a submitted name search finds no matching record.
  */
 export function SearchNoMatchNotice({ target, query, onSwitchToTag, compact = false }: SearchNoMatchNoticeProps) {
-  const copy = getSearchNoMatchGuidance(target, query)
+  const locale = useLocale()
+  const copy = getSearchNoMatchGuidance(target, query, locale)
   return (
     <div
       role="alert"
@@ -81,7 +84,7 @@ export function SearchNoMatchNotice({ target, query, onSwitchToTag, compact = fa
       <div className="rounded-lg bg-black/25 border border-white/10 px-3 py-2.5 text-xs text-[#b6c5e2] space-y-1 leading-relaxed">
         <p className="flex items-center gap-1.5 font-semibold text-[#ffe359]">
           <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          タグの確認方法
+          {locale === "en" ? "How to find your tag" : "タグの確認方法"}
         </p>
         <p>{copy.howToFindTag}</p>
         {copy.afterFirstSearch && <p className="text-[#94a3b8]">{copy.afterFirstSearch}</p>}
@@ -112,7 +115,8 @@ interface SearchTagHintFooterProps {
  * helping users whose own account is not among same-name candidates.
  */
 export function SearchTagHintFooter({ target }: SearchTagHintFooterProps) {
-  const copy = getSearchNoMatchGuidance(target, "")
+  const locale = useLocale()
+  const copy = getSearchNoMatchGuidance(target, "", locale)
   return (
     <div className="px-3 sm:px-4 py-2.5 border-t border-white/10 bg-white/[0.03] text-[11px] sm:text-xs text-[#94a3b8] leading-relaxed">
       {copy.footerHint}

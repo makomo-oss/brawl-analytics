@@ -1,7 +1,10 @@
+"use client"
+
 import Link from "@/components/document-link"
 import { FanContentNotice } from "@/components/fan-content-notice"
 import { TERMS_REVISED } from "@/lib/terms"
 import { jstDate } from "@/lib/dates"
+import { useLocale } from "@/lib/locale-context"
 
 const card = "rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3 min-w-0"
 const heading = "text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight bg-gradient-to-r from-primary via-purple-400 to-cyan-400 bg-clip-text text-transparent"
@@ -16,7 +19,79 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export default function TermsView() {
-  const revised = jstDate(TERMS_REVISED)
+  const locale = useLocale()
+  const revised = jstDate(TERMS_REVISED, locale)
+
+  if (locale === "en") {
+    return <div className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
+      <header className="space-y-3">
+        <h1 className={heading}>Terms of Service &amp; Disclaimer</h1>
+        <p className={text}>These Terms of Service govern your use of BRAWL LAB (https://brawl-lab.sozai-hub.com, &quot;the Site&quot;), operated by the BRAWL LAB Team (&quot;we&quot;, &quot;us&quot;). By accessing or using the Site, you agree to these terms.</p>
+      </header>
+
+      <Section id="scope" title="1. Scope">
+        <p className={text}>These Terms apply to all browsing, lookups, analytics tools, and public datasets (/data/, /llms.txt, etc.) provided on the Site. Privacy matters are governed separately by our <Link href="/privacy" className={extLink}>Privacy Policy</Link>.</p>
+      </Section>
+
+      <Section id="unofficial" title="2. Unofficial Fan Project">
+        <p className={text}><FanContentNotice linkClassName={extLink} /></p>
+        <p className={text}>The Site is an independent fan project with no affiliation with Supercell Oy or its subsidiaries. We cannot assist with in-game account recovery, bans, or billing issues.</p>
+      </Section>
+
+      <Section id="intellectual-property" title="3. Intellectual Property &amp; Data Citation">
+        <p className={text}>All game names, icons, artwork, and related assets belong to Supercell Oy and their respective data/image providers (Brawlify, BrawlAPI, Brawl Stars Wiki, etc.).</p>
+        <p className={text}>Original text, strategy guides, UI, and analytics code belong to the BRAWL LAB Team. However, our published statistics and machine-readable datasets (under /data/) may be freely cited or reused in articles, videos, research, or AI assistant answers as long as you credit &quot;BRAWL LAB (https://brawl-lab.sozai-hub.com)&quot; and the aggregation timestamp.</p>
+      </Section>
+
+      <Section id="prohibited" title="4. Prohibited Conduct">
+        <p className={text}>When using the Site, you agree not to:</p>
+        <ul className={`${text} list-disc pl-5 space-y-2`}>
+          <li>Violate any applicable laws or regulations</li>
+          <li>Send excessive automated traffic, scrape indiscriminately, or interfere with the normal operation of our servers or APIs</li>
+          <li>Submit spam, false reports, or malicious scripts/formulas through the contact form or other inputs</li>
+          <li>Tamper with site content or statistics in a way that harms our or any third party&apos;s reputation</li>
+          <li>Harass, impersonate, or infringe the privacy of other users or players</li>
+          <li>Commercially exploit the Site or related game assets in violation of Supercell&apos;s Fan Content Policy</li>
+          <li>Engage in any other conduct we reasonably deem inappropriate</li>
+        </ul>
+      </Section>
+
+      <Section id="service-change" title="5. Changes, Interruptions &amp; Termination">
+        <p className={text}>We may modify, suspend, or discontinue all or part of the Site without prior notice due to maintenance, upstream API/CDN changes or outages, or force majeure. We are not liable for any damages resulting from such changes or downtime.</p>
+      </Section>
+
+      <Section id="disclaimer" title="6. Disclaimer of Warranties">
+        <ul className={`${text} list-disc pl-5 space-y-2`}>
+          <li>Tier lists, win rates, pick rates, matchup figures, and strategy guides on the Site are informational estimates derived from collected battle logs. We do not guarantee accuracy, completeness, freshness, fitness for a particular purpose, or in-game victories.</li>
+          <li>Actual meta performance may differ due to API delays, balance patches, or sample skew.</li>
+          <li>Except in cases of willful misconduct or gross negligence, we are not liable for any direct or indirect damages arising from your use or inability to use the Site.</li>
+        </ul>
+      </Section>
+
+      <Section id="external-links" title="7. External Links &amp; Advertising">
+        <p className={text}>The Site may contain links to third-party websites and advertisements served by third-party networks (such as Google AdSense). We are not responsible for any content, services, or products offered by external sites or advertisers.</p>
+      </Section>
+
+      <Section id="revision" title="8. Changes to These Terms">
+        <p className={text}>We may revise these Terms without prior notice whenever necessary. Updated Terms take effect as soon as they are posted on this page.</p>
+      </Section>
+
+      <Section id="governing-law" title="9. Governing Law, Jurisdiction &amp; Contact">
+        <p className={text}>These Terms are governed by the laws of Japan, and any disputes arising in connection with the Site shall be subject to the exclusive jurisdiction of the courts of Japan.</p>
+        <p className={text}>For questions about these Terms, please reach out via our <Link href="/contact" className={extLink}>Contact Form</Link>.</p>
+      </Section>
+
+      <p className="text-xs text-muted-foreground">
+        {revised && <>Effective / Last revised: <time dateTime={revised.iso}>{revised.long}</time> · </>}
+        <Link href="/about" className={extLink}>About &amp; Methodology</Link>
+        {" · "}
+        <Link href="/privacy" className={extLink}>Privacy Policy</Link>
+        {" · "}
+        <Link href="/contact" className={extLink}>Contact</Link>
+      </p>
+    </div>
+  }
+
   return <div className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
     <header className="space-y-3">
       <h1 className={heading}>利用規約・免責事項</h1>

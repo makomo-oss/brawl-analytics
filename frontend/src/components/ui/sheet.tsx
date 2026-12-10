@@ -6,6 +6,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { useLocale } from "@/lib/locale-context"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -46,6 +47,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const locale = useLocale()
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -70,9 +72,8 @@ function SheetContent({
               />
             }
           >
-            <XIcon
-            />
-            <span className="sr-only">閉じる</span>
+            <XIcon />
+            <span className="sr-only">{locale === "en" ? "Close" : "閉じる"}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>

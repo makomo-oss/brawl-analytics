@@ -14,6 +14,18 @@ import { GUIDES, GUIDES_REVISED, isGuideSlug } from "@/lib/guides"
 import { normalizeDate } from "@/lib/dates"
 import { applyBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { handleContactRequest, type ContactEnv } from "./contact-api"
+import {
+  LOCALE_COOKIE,
+  SET_LANG_PARAM,
+  detectPreferredLocale,
+  isCrawlerUserAgent,
+  isLocale,
+  localeFromPath,
+  localizePath,
+  parseLocaleCookie,
+  stripLocalePrefix,
+  type Locale,
+} from "@/lib/i18n"
 
 // Non-HTML documents generated from the same snapshot and cache as pages.
 const TEXT_TYPES: Record<string, string> = { "/sitemap.xml": "application/xml; charset=utf-8", "/llms.txt": "text/plain; charset=utf-8", "/llms-full.txt": "text/plain; charset=utf-8" }
@@ -173,8 +185,6 @@ async function buildConditionManifest(env: Parameters<PagesFunction<Env>>[0]["en
   return value
 }
 
-// Both hubs and the sitemap consume this one inventory. Only publish a complete
-// refresh; a failed scope request must not remove healthy URLs from the sitemap.
 async function conditionManifest(
   env: Parameters<PagesFunction<Env>>[0]["env"],
   origin: string,
@@ -200,8 +210,6 @@ async function conditionManifest(
     snapshot.contextUpdatedAt ||= { global: { modes: {}, maps: {} }, gachi: { modes: {}, maps: {} } }
     for (const kind of ["modes", "maps"] as const) for (const id of kind === "modes" ? modes : Object.keys(mapModes)) jobs.push({ type, kind, id })
   }
-  // A complete inventory can contain hundreds of scopes. Cache immutable chunks
-  // across visits instead of exceeding the per-invocation subrequest budget.
   const signature = JSON.stringify([cached?.headers.get("X-Brawler-Generated") || "initial", snapshot.mapModes, Object.values(snapshot.overview).map(data => data.updated_at), jobs])
   const generation = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(signature)))].map(byte => byte.toString(16).padStart(2, "0")).join("")
   const chunkSize = 16
@@ -226,8 +234,6 @@ async function conditionManifest(
           const row = rows.shift()!
           const data = await api(env, `/meta/tier-list?type=${row.type}&rank_tier=all&sub_type=${row.kind === "modes" ? "mode" : "map"}&id=${encodeURIComponent(row.id)}&include_details=false`, signal)
           if (!isTierListData(data) || Object.values(data.characters).some(stats => !Number.isFinite(stats.total_matches) || stats.total_matches < 0 || typeof stats.sample_sufficient !== "boolean")) throw new Error("Invalid condition inventory statistics")
-          // Retain compact positive rows so conditionIndex / isEligibleConditionScope
-          // can evaluate total matches and sufficient character count accurately.
           const characters: Record<string, CharacterStats> = {}
           for (const [name, stats] of Object.entries(data.characters)) {
             if (stats.total_matches > 0) {
@@ -296,29 +302,27 @@ async function cachedMapCategories(
 async function liveCondition(
   env: Parameters<PagesFunction<Env>>[0]["env"],
   origin: string,
-  path: string,
+  basePath: string,
+  localizedPath: string,
+  locale: Locale,
   signal: AbortSignal,
 ): Promise<{ page: RuntimePage; complete: boolean } | null> {
-  const kind = path.startsWith("/modes") ? "modes" : "maps"
-  if (path === `/${kind}`) {
+  const kind = basePath.startsWith("/modes") ? "modes" : "maps"
+  if (basePath === `/${kind}`) {
     const manifest = await conditionManifest(env, origin, signal)
-    return { page: { kind: "conditions", path, category: kind, index: manifest.index }, complete: manifest.complete }
+    return { page: { kind: "conditions", path: localizedPath, locale, category: kind, index: manifest.index }, complete: manifest.complete }
   }
-  // Details need their own scopes, not a refresh of hundreds of unrelated
-  // scopes. Hubs/sitemap advance the shared inventory; reuse its last complete
-  // generation (or the build) even when the inventory APIs are unavailable.
   const cache = await caches.open("brawler-pages")
   const stored = await cache.match(new Request(`${origin}/__condition-index/${runtimeVersion}`))
   const directory = stored ? await readJson(stored) as ConditionIndex : await buildConditionManifest(env, origin)
-  let entry = directory[kind].find(row => row.path === path)
+  let entry = directory[kind].find(row => row.path === basePath)
   if (!entry && kind === "modes") {
-    const id = Object.keys(MODE_SLUGS).find(id => path === `/modes/${MODE_SLUGS[id]}`)
-    if (id) entry = { kind, path, slug: MODE_SLUGS[id], label: translateMode(id), ids: { global: id, ...(!["soloShowdown", "duoShowdown"].includes(id) ? { gachi: id } : {}) }, modeIds: [id], updatedAt: null }
+    const id = Object.keys(MODE_SLUGS).find(id => basePath === `/modes/${MODE_SLUGS[id]}`)
+    if (id) entry = { kind, path: basePath, slug: MODE_SLUGS[id], label: translateMode(id), ids: { global: id, ...(!["soloShowdown", "duoShowdown"].includes(id) ? { gachi: id } : {}) }, modeIds: [id], updatedAt: null }
   }
-  // A newly observed map can resolve from the live categories before a rebuild.
   if (!entry && kind === "maps") {
     const categories = await cachedMapCategories(env, origin, signal)
-    const resolved: ConditionEntry = { kind, path, slug: path.split("/").pop()!, label: "", ids: {}, modeIds: [], updatedAt: null }
+    const resolved: ConditionEntry = { kind, path: basePath, slug: basePath.split("/").pop()!, label: "", ids: {}, modeIds: [], updatedAt: null }
     for (const { type, maps } of categories) for (const { mode, id } of maps.filter(row => mapSlug(row.id) === resolved.slug)) {
       if (resolved.ids[type] && resolved.ids[type] !== id) throw new Error("Duplicate map URL")
       resolved.ids[type] = id; resolved.label = translateMap(id); resolved.modeIds = [...new Set([...resolved.modeIds, mode])]
@@ -339,7 +343,15 @@ async function liveCondition(
     snapshot.contextUpdatedAt ||= { global: { modes: {}, maps: {} }, gachi: { modes: {}, maps: {} } }
     snapshot.contextUpdatedAt[tier.type][kind][tier.id] = tier.data.updated_at
   }
-  return { page: { kind: "condition", path, data: conditionPage(snapshot, selected, directory) }, complete: true }
+  return { page: { kind: "condition", path: localizedPath, locale, data: conditionPage(snapshot, selected, directory) }, complete: true }
+}
+
+function sitemapUrlPair(basePath: string, lastmod?: string | null): string {
+  const jaUrl = `${SITE_URL}${basePath}`
+  const enUrl = `${SITE_URL}${localizePath(basePath, "en")}`
+  const links = `<xhtml:link rel="alternate" hreflang="ja" href="${escapeHtml(jaUrl)}"/><xhtml:link rel="alternate" hreflang="en" href="${escapeHtml(enUrl)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(enUrl)}"/>`
+  const lm = lastmod ? `<lastmod>${escapeHtml(lastmod)}</lastmod>` : ""
+  return `<url><loc>${escapeHtml(jaUrl)}</loc>${lm}${links}</url><url><loc>${escapeHtml(enUrl)}</loc>${lm}${links}</url>`
 }
 
 function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], maps: [] }) {
@@ -351,11 +363,17 @@ function xml(index: BrawlerSnapshot, conditions: ConditionIndex = { modes: [], m
     const stamp = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`)
     return Number.isFinite(stamp) ? [new Date(stamp).toISOString()] : []
   }).sort().reverse()
-  const conditionUrls = [...conditions.modes, ...conditions.maps].map(entry => `<url><loc>${SITE_URL}${escapeHtml(entry.path)}</loc>${entry.updatedAt ? `<lastmod>${escapeHtml(entry.updatedAt)}</lastmod>` : ""}</url>`).join("")
-  const guideUrls = GUIDES.map(guide => `<url><loc>${SITE_URL}/guides/${escapeHtml(guide.slug)}</loc><lastmod>${escapeHtml(guide.updatedAt)}</lastmod></url>`).join("")
+  const conditionUrls = [...conditions.modes, ...conditions.maps].map(entry => sitemapUrlPair(entry.path, entry.updatedAt)).join("")
+  const guideUrls = GUIDES.map(guide => sitemapUrlPair(`/guides/${guide.slug}`, guide.updatedAt)).join("")
   const cohortDate = (type: "global" | "gachi") => normalizeDate(index.overview[type].updated_at)
   const lastmod: Record<string, string | null | undefined> = { "/": cohortDate("gachi"), "/tier": cohortDate("global"), "/brawlers": dates[0], "/modes": dates[0], "/maps": dates[0], "/guides": GUIDES_REVISED, "/about": ABOUT_REVISED, "/terms": TERMS_REVISED }
-  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${SITE_URL}${path}</loc>${lastmod[path] ? `<lastmod>${lastmod[path]}</lastmod>` : ""}</url>`).join("")}${guideUrls}${conditionUrls}${entries.map(entry => `<url><loc>${SITE_URL}/brawlers/${escapeHtml(entry.slug)}</loc>${dates[0] ? `<lastmod>${dates[0]}</lastmod>` : ""}</url>`).join("")}</urlset>`
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${paths.map(path => sitemapUrlPair(path, lastmod[path])).join("")}${guideUrls}${conditionUrls}${entries.map(entry => sitemapUrlPair(`/brawlers/${entry.slug}`, dates[0])).join("")}</urlset>`
+}
+
+function renderedDocumentPath(path: string): string {
+  if (path === "/") return "/__rendered-pages/index.document"
+  if (path === "/en") return "/__rendered-pages/en/index.document"
+  return `/__rendered-pages${path}.document`
 }
 
 async function handleRoute(
@@ -364,40 +382,68 @@ async function handleRoute(
   env: Parameters<PagesFunction<Env>>[0]["env"],
   ctx: ExecutionContext,
 ): Promise<Response> {
+    const locale = localeFromPath(url.pathname)
+    const rawBasePath = stripLocalePrefix(url.pathname)
     const hasQuery = url.search.length > 0
     const withQueryRobots = (headers: Record<string, string>) =>
       hasQuery && !("X-Robots-Tag" in headers) ? { ...headers, "X-Robots-Tag": "noindex, follow" } : headers
-    const notFoundResponse = () => new Response(request.method === "HEAD" ? null : renderNotFound(), {
+    const notFoundResponse = () => new Response(request.method === "HEAD" ? null : renderNotFound(locale), {
       status: 404,
       headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, follow" },
     })
+
+    // Handle explicit language switch (?set_lang=ja|en): set preference cookie and redirect cleanly.
     if (request.method === "GET" || request.method === "HEAD") {
-      const legacyTarget = LEGACY_REDIRECTS[url.pathname]
+      const setLang = url.searchParams.get(SET_LANG_PARAM)
+      if (isLocale(setLang)) {
+        const nextParams = new URLSearchParams(url.searchParams)
+        nextParams.delete(SET_LANG_PARAM)
+        const targetPath = localizePath(rawBasePath, setLang)
+        const nextSearch = nextParams.toString() ? `?${nextParams.toString()}` : ""
+        const secureAttr = url.protocol === "https:" ? "; Secure" : ""
+        return new Response(null, {
+          status: 302,
+          headers: {
+            ...SECURITY_HEADERS,
+            Location: `${url.origin}${targetPath}${nextSearch}`,
+            "Set-Cookie": `${LOCALE_COOKIE}=${setLang}; Path=/; Max-Age=31536000; SameSite=Lax${secureAttr}`,
+            "Cache-Control": "no-store",
+            Vary: "Accept-Language, Cookie",
+          },
+        })
+      }
+
+      const legacyTarget = LEGACY_REDIRECTS[rawBasePath]
       if (legacyTarget) {
         return new Response(null, {
           status: 301,
-          headers: { ...SECURITY_HEADERS, Location: `${url.origin}${legacyTarget}${url.search}`, "Cache-Control": "public, max-age=3600" },
+          headers: { ...SECURITY_HEADERS, Location: `${url.origin}${localizePath(legacyTarget, locale)}${url.search}`, "Cache-Control": "public, max-age=3600" },
         })
       }
-      const legacyPlayerMatch = url.pathname.match(/^\/player\/([^/]+)\/?$/)
+      const legacyPlayerMatch = rawBasePath.match(/^\/player\/([^/]+)\/?$/)
       if (legacyPlayerMatch) {
         let rawTag = legacyPlayerMatch[1]
         try { rawTag = decodeURIComponent(rawTag) } catch { /* preserve raw segment if malformed */ }
         return new Response(null, {
           status: 301,
-          headers: { ...SECURITY_HEADERS, Location: `${url.origin}/player?tag=${encodeURIComponent(rawTag)}`, "Cache-Control": "public, max-age=3600" },
+          headers: { ...SECURITY_HEADERS, Location: `${url.origin}${localizePath("/player", locale)}?tag=${encodeURIComponent(rawTag)}`, "Cache-Control": "public, max-age=3600" },
         })
       }
     }
+
     if (url.pathname.startsWith("/data/")) return dataResponse(request, source => worker.fetch(source, env, ctx))
-    const isCondition = /^\/(?:modes|maps)(?:\/|$)/.test(url.pathname)
-    const isOverview = url.pathname === "/" || /^\/tier\/?$/.test(url.pathname)
-    const isTool = /^\/(?:player|about|privacy|contact|terms)\/?$/.test(url.pathname)
-    const isGuideRoute = url.pathname === "/guides" || url.pathname.startsWith("/guides/")
-    const isCompanion = /^\/companion\/?$/.test(url.pathname)
-    const isDynamic = isTool || isGuideRoute || isCompanion || isOverview || isCondition || url.pathname === "/brawlers" || url.pathname.startsWith("/brawlers/") || !!TEXT_TYPES[url.pathname]
+    const isTextAsset = locale === "ja" && !!TEXT_TYPES[url.pathname]
+    const isCondition = /^\/(?:modes|maps)(?:\/|$)/.test(rawBasePath)
+    const isOverview = rawBasePath === "/" || /^\/tier\/?$/.test(rawBasePath)
+    const isTool = /^\/(?:player|about|privacy|contact|terms)\/?$/.test(rawBasePath)
+    const isGuideRoute = rawBasePath === "/guides" || rawBasePath.startsWith("/guides/")
+    const isCompanion = /^\/companion\/?$/.test(rawBasePath)
+    const isBrawlerRoute = rawBasePath === "/brawlers" || rawBasePath.startsWith("/brawlers/")
+    const isHtmlPage = isTool || isGuideRoute || isCompanion || isOverview || isCondition || isBrawlerRoute
+    const isDynamic = isHtmlPage || isTextAsset
     if (!isDynamic) {
-      if (url.pathname === "/404.html" || url.pathname === "/_not-found" || url.pathname === "/_not-found.html") return notFoundResponse()
+      if (rawBasePath === "/404.html" || rawBasePath === "/_not-found" || rawBasePath === "/_not-found.html") return notFoundResponse()
+      if (locale === "en") return notFoundResponse()
       const asset = await env.ASSETS.fetch(request)
       if (asset.status === 404) {
         await asset.body?.cancel()
@@ -408,11 +454,39 @@ async function handleRoute(
     if (!["GET", "HEAD"].includes(request.method)) return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } })
     const path = url.pathname === "/" ? "/" : url.pathname.replace(/\/$/, "")
     if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 308)
+    const basePath = stripLocalePrefix(path)
+
+    // Auto-redirect non-Japanese human visitors from Japanese URLs to /en/...
+    // Never redirect search/social/ad crawlers, and always respect the explicit locale cookie.
+    if (locale === "ja" && isHtmlPage && request.method === "GET") {
+      const userAgent = request.headers.get("User-Agent")
+      if (!isCrawlerUserAgent(userAgent)) {
+        const cookieLocale = parseLocaleCookie(request.headers.get("Cookie"))
+        const shouldRedirectToEn =
+          cookieLocale === "en" ||
+          (cookieLocale === null &&
+            detectPreferredLocale(
+              request.headers.get("Accept-Language"),
+              request.headers.get("CF-IPCountry"),
+            ) === "en")
+        if (shouldRedirectToEn) {
+          const enTarget = localizePath(basePath, "en")
+          return new Response(null, {
+            status: 302,
+            headers: {
+              ...SECURITY_HEADERS,
+              Location: `${url.origin}${enTarget}${url.search}`,
+              "Cache-Control": "private, no-store",
+              Vary: "Accept-Language, Cookie",
+            },
+          })
+        }
+      }
+    }
+
     if (isTool) {
-      // Tool documents contain no player data or query values. Reuse the same
-      // shell as public pages so every entry URL can navigate without reloads.
-      const document = await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path}.document`))
-      const headers = withQueryRobots({ ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" })
+      const document = await env.ASSETS.fetch(new Request(`${url.origin}${renderedDocumentPath(path)}`))
+      const headers = withQueryRobots({ ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate", Vary: "Accept-Language, Cookie" })
       if (request.method === "HEAD") {
         await document.body?.cancel()
         return new Response(null, { headers })
@@ -421,25 +495,25 @@ async function handleRoute(
       const body = document.ok
         ? document.body
         : renderPage(
-            path === "/about"
-              ? { kind: "about", path: "/about" }
-              : path === "/privacy"
-                ? { kind: "privacy", path: "/privacy" }
-                : path === "/contact"
-                  ? { kind: "contact", path: "/contact" }
-                  : path === "/terms"
-                    ? { kind: "terms", path: "/terms" }
-                    : { kind: "player", path: "/player" },
+            basePath === "/about"
+              ? { kind: "about", path, locale }
+              : basePath === "/privacy"
+                ? { kind: "privacy", path, locale }
+                : basePath === "/contact"
+                  ? { kind: "contact", path, locale }
+                  : basePath === "/terms"
+                    ? { kind: "terms", path, locale }
+                    : { kind: "player", path, locale },
           )
       return new Response(body, { headers })
     }
     if (isGuideRoute) {
-      if (path !== "/guides") {
-        const slug = path.slice("/guides/".length)
+      if (basePath !== "/guides") {
+        const slug = basePath.slice("/guides/".length)
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !isGuideSlug(slug)) return notFoundResponse()
       }
-      const document = await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path}.document`))
-      const headers = withQueryRobots({ ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" })
+      const document = await env.ASSETS.fetch(new Request(`${url.origin}${renderedDocumentPath(path)}`))
+      const headers = withQueryRobots({ ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate", Vary: "Accept-Language, Cookie" })
       if (request.method === "HEAD") {
         await document.body?.cancel()
         return new Response(null, { headers })
@@ -447,12 +521,12 @@ async function handleRoute(
       if (!document.ok) await document.body?.cancel()
       const body = document.ok
         ? document.body
-        : path === "/guides"
-          ? renderPage({ kind: "guides", path: "/guides" })
-          : renderPage({ kind: "guide", path, slug: path.slice("/guides/".length) })
+        : basePath === "/guides"
+          ? renderPage({ kind: "guides", path, locale })
+          : renderPage({ kind: "guide", path, locale, slug: basePath.slice("/guides/".length) })
       return new Response(body, { headers })
     }
-    if (!/^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(path) && !TEXT_TYPES[path] && !isOverview && !isCompanion) return notFoundResponse()
+    if (!/^\/(?:brawlers|modes|maps)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(basePath) && !isTextAsset && !isOverview && !isCompanion) return notFoundResponse()
     const key = new Request(`${url.origin}/__brawler-cache/${runtimeVersion}${path}`)
     const cache = await caches.open("brawler-pages")
     let cached = await cache.match(key)
@@ -463,6 +537,7 @@ async function handleRoute(
         if (!headers.has(k)) headers.set(k, v)
       }
       if (hasQuery && !headers.has("X-Robots-Tag")) headers.set("X-Robots-Tag", "noindex, follow")
+      if (isHtmlPage && !headers.has("Vary")) headers.set("Vary", "Accept-Language, Cookie")
       headers.set("Cache-Control", "public, max-age=0, must-revalidate")
       if (request.method === "HEAD") {
         void response.body?.cancel()
@@ -477,31 +552,34 @@ async function handleRoute(
       if (isCompanion) {
         const categories = await api(env, "/meta/categories?type=gachi", signal)
         if (!isDraftCategories(categories)) throw new Error("Invalid draft categories")
-        body = renderPage({ kind: "companion", path: "/companion", categories })
+        body = renderPage({ kind: "companion", path, locale, categories })
       } else if (isCondition) {
-        const result = await liveCondition(env, url.origin, path, signal)
+        const result = await liveCondition(env, url.origin, basePath, path, locale, signal)
         if (!result) return notFoundResponse()
         manifestComplete = result.complete
         body = renderPage(result.page)
       } else {
         const index = await inputs(env, signal)
         if (isOverview) {
-          // The live index deliberately omits pair statistics. Preserve the
-          // build's compact TOP5 so a refreshed document can still open panels
-          // immediately; each panel revalidates its own live/filtered data.
-          const initialMatchups = await overviewPreviews(env, url.origin, path === "/" ? "home" : "tier")
-          body = renderPage({ ...(path === "/" ? { kind: "home", path: "/" } as const : { kind: "tier", path: "/tier", gachiTierData: index.overview.gachi } as const), tierData: index.overview[path === "/" ? "gachi" : "global"], initialMatchups, catalog: index.catalog })
+          const initialMatchups = await overviewPreviews(env, url.origin, basePath === "/" ? "home" : "tier")
+          body = renderPage({
+            ...(basePath === "/"
+              ? { kind: "home" as const, path, locale }
+              : { kind: "tier" as const, path, locale, gachiTierData: index.overview.gachi }),
+            tierData: index.overview[basePath === "/" ? "gachi" : "global"],
+            initialMatchups,
+            catalog: index.catalog,
+          })
         }
-        else if (TEXT_TYPES[path]) {
+        else if (isTextAsset) {
           const manifest = await conditionManifest(env, url.origin, signal, index)
           manifestComplete = manifest.complete
           body = textBody(path, index, manifest.index)
         }
-        else if (path === "/brawlers") body = renderPage({ kind: "directory", path, entries: brawlerEntries(index) })
+        else if (basePath === "/brawlers") body = renderPage({ kind: "directory", path, locale, entries: brawlerEntries(index) })
         else {
-          const entry = brawlerEntries(index).find(entry => path === `/brawlers/${entry.slug}`)
+          const entry = brawlerEntries(index).find(entry => basePath === `/brawlers/${entry.slug}`)
           if (!entry) {
-            // Never cache a missing URL: a newly observed character can appear immediately.
             return notFoundResponse()
           }
           let snapshot: BrawlerSnapshot
@@ -515,11 +593,9 @@ async function handleRoute(
           snapshot.catalog = index.catalog
           const data = brawlerPage(snapshot, entry.slug)
           if (!data) return notFoundResponse()
-          body = renderPage({ kind: "detail", path, data })
+          body = renderPage({ kind: "detail", path, locale, data })
         }
       }
-      // Keep page stale while a multi-chunk condition manifest is still advancing
-      // so subsequent visits immediately fetch the next chunk instead of waiting 5 minutes.
       const generatedAt = manifestComplete ? String(Date.now()) : "0"
       const response = new Response(body, { headers: {
         "Content-Type": contentType(path), ...extraHeaders(path),
@@ -531,41 +607,34 @@ async function handleRoute(
       }
       return response
     }
-    // The build snapshot uses the same renderer and real statistics as live
-    // pages. It avoids blocking a first visit on a cold statistics backend.
     if (!cached) {
       try {
-        // Export caches can contain an old document for a now-ineligible map.
-        // Only current inventory members may use a build fallback; other URLs
-        // resolve live, preserving their current noindex or missing status.
-        if (isCondition && path !== "/modes" && path !== "/maps") {
+        if (isCondition && basePath !== "/modes" && basePath !== "/maps") {
           const inventory = await buildConditionManifest(env, url.origin)
-          if (![...inventory.modes, ...inventory.maps].some(entry => entry.path === path)) throw new Error("No eligible build fallback")
+          if (![...inventory.modes, ...inventory.maps].some(entry => entry.path === basePath)) throw new Error("No eligible build fallback")
         }
-        // Ready-to-serve documents avoid parsing and rendering the same build
-        // snapshot on every cold edge location (including during API outages).
-        const document = TEXT_TYPES[path] ? null : await env.ASSETS.fetch(new Request(`${url.origin}/__rendered-pages${path === "/" ? "/index" : path}.document`))
+        const document = isTextAsset ? null : await env.ASSETS.fetch(new Request(`${url.origin}${renderedDocumentPath(path)}`))
         if (document && !document.ok) await document.body?.cancel()
         if (document?.ok) {
           cached = new Response(document.body, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
         } else if (isCompanion) {
           const page = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__companion-snapshots/index.json`))) as RuntimePage
-          if (page.kind !== "companion" || page.path !== path || !isDraftCategories(page.categories)) throw new Error("Invalid draft snapshot")
-          cached = new Response(renderPage(page), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
+          if (page.kind !== "companion" || page.path !== basePath || !isDraftCategories(page.categories)) throw new Error("Invalid draft snapshot")
+          cached = new Response(renderPage({ ...page, path, locale }), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
         } else if (isOverview) {
-          const page = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__overview-snapshots/${path === "/" ? "home" : "tier"}.json`))) as import("./app").OverviewPage
-          if (page.path !== path || page.kind !== (path === "/" ? "home" : "tier") || !isTierListData(page.tierData) || !page.initialMatchups) throw new Error("Invalid overview snapshot")
-          cached = new Response(renderPage(page), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
+          const page = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__overview-snapshots/${basePath === "/" ? "home" : "tier"}.json`))) as import("./app").OverviewPage
+          if (page.path !== basePath || page.kind !== (basePath === "/" ? "home" : "tier") || !isTierListData(page.tierData) || !page.initialMatchups) throw new Error("Invalid overview snapshot")
+          cached = new Response(renderPage({ ...page, path, locale }), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
         } else if (isCondition) {
-          const page = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__condition-snapshots${path}.json`))) as RuntimePage
-          if (page.path !== path || !["condition", "conditions"].includes(page.kind)) throw new Error("Invalid condition snapshot")
-          cached = new Response(renderPage(page), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
+          const page = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__condition-snapshots${basePath}.json`))) as RuntimePage
+          if (page.path !== basePath || !["condition", "conditions"].includes(page.kind)) throw new Error("Invalid condition snapshot")
+          cached = new Response(renderPage({ ...page, path, locale }), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": "0", "X-Brawler-Rendering": "snapshot" } })
         } else {
-          const assetName = path.startsWith("/brawlers/") ? path.slice("/brawlers/".length) : "index"
+          const assetName = basePath.startsWith("/brawlers/") ? basePath.slice("/brawlers/".length) : "index"
           const snapshot = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__brawler-snapshots/${assetName}.json`)))
           validateSnapshot(snapshot)
-          const data = path.startsWith("/brawlers/") ? brawlerPage(snapshot, assetName) : null
-          const body = TEXT_TYPES[path] ? textBody(path, snapshot, await buildConditionManifest(env, url.origin)) : path === "/brawlers" ? renderPage({ kind: "directory", path, entries: brawlerEntries(snapshot) }) : data ? renderPage({ kind: "detail", path, data }) : null
+          const data = basePath.startsWith("/brawlers/") ? brawlerPage(snapshot, assetName) : null
+          const body = isTextAsset ? textBody(path, snapshot, await buildConditionManifest(env, url.origin)) : basePath === "/brawlers" ? renderPage({ kind: "directory", path, locale, entries: brawlerEntries(snapshot) }) : data ? renderPage({ kind: "detail", path, locale, data }) : null
           if (body) cached = new Response(body, { headers: {
             "Content-Type": contentType(path), ...extraHeaders(path),
             "Cache-Control": `public, max-age=${STALE_SECONDS}`,
@@ -578,7 +647,6 @@ async function handleRoute(
       const fallback = cached.clone()
       ctx.waitUntil((async () => {
         if (fallback.headers.get("X-Brawler-Rendering") === "snapshot") await cache.put(key, fallback).catch((error: unknown) => console.error("Character snapshot cache write failed", String(error)))
-        // waitUntil has a 30-second post-response budget. Bound the whole refresh.
         await regenerate(AbortSignal.timeout(25_000))
       })().catch((error: unknown) => console.error("Character refresh failed", path, String(error))))
       return serve(cached)
@@ -588,7 +656,10 @@ async function handleRoute(
     } catch (error) {
       console.error("Character page unavailable", path, String(error))
       if (cached) return serve(cached)
-      return new Response("集計データを取得できませんでした。時間をおいて再度お試しください。", { status: 503, headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "60", "X-Robots-Tag": "noindex" } })
+      const unavailableMsg = locale === "en"
+        ? "Unable to load statistics right now. Please try again shortly."
+        : "集計データを取得できませんでした。時間をおいて再度お試しください。"
+      return new Response(unavailableMsg, { status: 503, headers: { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "60", "X-Robots-Tag": "noindex" } })
     }
 }
 

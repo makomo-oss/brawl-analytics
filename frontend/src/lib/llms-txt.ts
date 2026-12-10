@@ -80,7 +80,7 @@ export function llmsFullTxt(index: BrawlerSnapshot, conditions: ConditionIndex) 
     return parts.length ? [`- [${md(entry.nameJa)}](${SITE_URL}/brawlers/${entry.slug})${alias}: ${parts.join(" ／ ")}`] : []
   })
   const list = (kind: "modes" | "maps") => conditions[kind].map(entry => {
-    const modes = kind === "maps" && entry.modeIds.length ? `（${entry.modeIds.map(translateMode).join("・")}）` : ""
+    const modes = kind === "maps" && entry.modeIds.length ? `（${entry.modeIds.map(m => translateMode(m)).join("・")}）` : ""
     return `- [${md(entry.label)}](${SITE_URL}${entry.path})${modes}`
   })
   return [

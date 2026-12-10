@@ -1,7 +1,10 @@
+"use client"
+
 import Link from "@/components/document-link"
 import { FanContentNotice } from "@/components/fan-content-notice"
 import { PRIVACY_REVISED } from "@/lib/privacy"
 import { jstDate } from "@/lib/dates"
+import { useLocale } from "@/lib/locale-context"
 
 const card = "rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3 min-w-0"
 const heading = "text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight bg-gradient-to-r from-primary via-purple-400 to-cyan-400 bg-clip-text text-transparent"
@@ -16,7 +19,94 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export default function PrivacyView() {
-  const revised = jstDate(PRIVACY_REVISED)
+  const locale = useLocale()
+  const revised = jstDate(PRIVACY_REVISED, locale)
+
+  if (locale === "en") {
+    return <div className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
+      <header className="space-y-3">
+        <h1 className={heading}>Privacy Policy</h1>
+        <p className={text}>BRAWL LAB (https://brawl-lab.sozai-hub.com, operated by the BRAWL LAB Team; &quot;the Site&quot;) respects your privacy and explains below how advertising, cookies, external data transmissions, player data, and contact form submissions are handled.</p>
+      </header>
+
+      <Section id="ads" title="Advertising (Google AdSense)">
+        <p className={text}>The Site uses Google AdSense, a third-party advertising service.</p>
+        <p className={text}>Google and its partners may use cookies to serve personalized ads based on your visits to this Site and other websites across the internet.</p>
+        <p className={text}>
+          You can opt out of personalized advertising in{" "}
+          <a href="https://myadcenter.google.com/" target="_blank" rel="noopener noreferrer" className={extLink}>Google My Ad Center</a>
+          , or opt out of third-party vendor cookies used for personalized ads at{" "}
+          <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" className={extLink}>www.aboutads.info</a>.
+        </p>
+        <p className={text}>
+          For details on how Google and its partners collect and use data, see{" "}
+          <a href="https://policies.google.com/technologies/partner-sites?hl=en" target="_blank" rel="noopener noreferrer" className={extLink}>How Google uses information from sites or apps that use our services</a>
+          {" "}and{" "}
+          <a href="https://policies.google.com/technologies/ads?hl=en" target="_blank" rel="noopener noreferrer" className={extLink}>Google Advertising Policies</a>.
+        </p>
+      </Section>
+
+      <Section id="cookies" title="Cookies &amp; Browser Storage">
+        <p className={text}>In addition to advertising cookies, the Site may use a language preference cookie and browser storage (sessionStorage / localStorage) to remember your chosen language, preserve scroll position, or carry over the referring page URL to the contact form.</p>
+        <p className={text}>You can block or delete cookies and browser storage via your browser settings, though some features may not work as expected.</p>
+      </Section>
+
+      <Section id="external-transmission" title="Third-Party Services &amp; Data Transmission">
+        <p className={text}>To operate the Site, serve assets, display ads, and process contact submissions, data may be transmitted to the following external providers:</p>
+        <ul className={`${text} list-disc pl-5 space-y-2`}>
+          <li><strong className="text-zinc-200">Google LLC (Google AdSense)</strong>: Cookies, visited page URLs, IP address, and device/browser information for ad delivery, measurement, and fraud prevention.</li>
+          <li><strong className="text-zinc-200">Google LLC (Google Apps Script / Google Sheets)</strong>: Contact form entries and basic environment details are forwarded via our server and recorded in a private management spreadsheet.</li>
+          <li><strong className="text-zinc-200">Cloudflare, Inc. (Cloudflare Pages / Workers)</strong>: Content delivery (CDN), edge routing, and abuse protection. For contact form rate limiting, your IP address is SHA-256 hashed and used solely for temporary rate limits.</li>
+          <li><strong className="text-zinc-200">Brawlify CDN (<code className="text-xs">cdn.brawlify.com</code>)</strong>: Browser image requests for brawler portraits, mode icons, map previews, profile icons, ranked badges, and gear/Star Power icons.</li>
+          <li><strong className="text-zinc-200">BSInfo CDN (<code className="text-xs">cdn.bsinfox.com</code>)</strong>: Browser image requests for Hypercharge icons on player profile pages.</li>
+          <li><strong className="text-zinc-200">Supercell Oy (Official Brawl Stars API)</strong>: Server-side requests to retrieve publicly available player profiles and battle logs for stats lookup and meta aggregation.</li>
+        </ul>
+      </Section>
+
+      <Section id="player-data" title="Player Data &amp; Battle Logs">
+        <ul className={`${text} list-disc pl-5 space-y-2`}>
+          <li>The Site retrieves publicly available player profiles and battle logs through Supercell&apos;s official Brawl Stars API to compute meta statistics.</li>
+          <li>Automatic stat syncing runs only when a visitor explicitly enables it on a player page.</li>
+          <li>Stored battle logs are automatically deleted after 60 days.</li>
+          <li>Public statistics and machine-readable datasets (/data/, /llms.txt, etc.) never include personally identifiable details such as player tags.</li>
+        </ul>
+      </Section>
+
+      <Section id="contact-data" title="Contact Form Submissions">
+        <p className={text}>
+          When you submit a message via our <Link href="/contact" className={extLink}>Contact Form</Link>, we record the fields you enter (category, subject, message, related page URL, and optional reply email or X handle) along with basic diagnostic environment info (device type, OS, browser name, viewport size) in a private Google Sheet via Google Apps Script.
+        </p>
+        <p className={text}>We also use a hashed sender key solely for temporary spam/rate-limit protection. Submitted information is used strictly to review, respond to, and improve the Site and is never sold or disclosed to third parties except as required by law.</p>
+      </Section>
+
+      <Section id="minors" title="Children &amp; Minors (Including Under 13)">
+        <p className={text}>Minors, including children under 13, should obtain parental or guardian consent before submitting any contact details (such as an email address or X handle) through our <Link href="/contact" className={extLink}>Contact Form</Link>. We do not knowingly collect personal information from children under 13 without parental consent.</p>
+        <p className={text}>Parents or guardians can disable personalized ads and cookies via <a href="https://myadcenter.google.com/" target="_blank" rel="noopener noreferrer" className={extLink}>Google My Ad Center</a> or browser settings. If you believe a child submitted information without consent, please reach out via our <Link href="/contact" className={extLink}>Contact Form</Link> and we will promptly delete it.</p>
+      </Section>
+
+      <Section id="disclaimer" title="Disclaimer &amp; Copyright">
+        <p className={text}><FanContentNotice linkClassName={extLink} /></p>
+        <p className={text}>While we strive for accuracy, we do not guarantee the completeness or timeliness of statistics or content on the Site. We are not liable for any damages arising from use of the Site or external links. See our <Link href="/terms" className={extLink}>Terms of Service</Link> for details.</p>
+      </Section>
+
+      <Section id="changes" title="Policy Updates &amp; Contact">
+        <p className={text}>We may update this Privacy Policy without prior notice to reflect legal changes or new site features. Revised policies take effect upon publication on this page.</p>
+        <p className={text}>
+          For privacy questions or data deletion requests, please contact us via the <Link href="/contact" className={extLink}>Contact Form</Link>.
+        </p>
+      </Section>
+
+      <p className="text-xs text-muted-foreground">
+        {revised && <>Effective / Last revised: <time dateTime={revised.iso}>{revised.long}</time> · </>}
+        <Link href="/about" className={extLink}>About &amp; Methodology</Link>
+        {" · "}
+        <Link href="/terms" className={extLink}>Terms of Service</Link>
+        {" · "}
+        <Link href="/contact" className={extLink}>Contact</Link>
+      </p>
+    </div>
+  }
+
   return <div className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
     <header className="space-y-3">
       <h1 className={heading}>プライバシーポリシー</h1>

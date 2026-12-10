@@ -6,19 +6,24 @@ import { BrawlerDirectoryLink } from "@/components/brawler-directory-link";
 import { BurolaboIcon } from "@/components/brand-icon";
 import { useArenaTabIndicator } from "@/components/use-arena-tab-indicator";
 import { CONTACT_FROM_STORAGE_KEY } from "@/lib/contact";
+import { useLocale } from "@/lib/locale-context";
+import { stripLocalePrefix, type Locale } from "@/lib/i18n";
 
-const destinations = [
-  { href: "/", label: "ホーム", icon: Home },
-  { href: "/player", label: "戦績検索", icon: BarChart3 },
-  { href: "/tier", label: "Tier表", icon: Trophy },
-  { href: "/brawlers", label: "キャラ一覧", icon: Users },
-  { href: "/companion", label: "ピック支援", icon: Swords },
-  { href: "/guides", label: "攻略ガイド", icon: BookOpen },
-];
+function getDestinations(locale: Locale) {
+  return [
+    { href: "/", label: locale === "en" ? "Home" : "ホーム", icon: Home },
+    { href: "/player", label: locale === "en" ? "Stats" : "戦績検索", icon: BarChart3 },
+    { href: "/tier", label: locale === "en" ? "Tier List" : "Tier表", icon: Trophy },
+    { href: "/brawlers", label: locale === "en" ? "Brawlers" : "キャラ一覧", icon: Users },
+    { href: "/companion", label: locale === "en" ? "Draft" : "ピック支援", icon: Swords },
+    { href: "/guides", label: locale === "en" ? "Guides" : "攻略ガイド", icon: BookOpen },
+  ];
+}
 
 function normalizePathname(pathname: string) {
-  if (!pathname || pathname === "/") return "/";
-  return pathname.replace(/\/+$/, "") || "/";
+  const base = stripLocalePrefix(pathname || "/");
+  if (!base || base === "/") return "/";
+  return base.replace(/\/+$/, "") || "/";
 }
 
 function matchesRoute(pathname: string, prefix: string) {
@@ -33,7 +38,7 @@ function isCurrent(href: string, pathname: string) {
   return matchesRoute(clean, href);
 }
 
-function Destination({ item, pathname, mobile = false }: { item: typeof destinations[number]; pathname: string; mobile?: boolean }) {
+function Destination({ item, pathname, mobile = false }: { item: ReturnType<typeof getDestinations>[number]; pathname: string; mobile?: boolean }) {
   const active = isCurrent(item.href, pathname);
   const Icon = item.icon;
   const props = {
@@ -45,19 +50,21 @@ function Destination({ item, pathname, mobile = false }: { item: typeof destinat
 }
 
 export function ArenaNavigation({ pathname, visible }: { pathname: string; visible: boolean }) {
+  const locale = useLocale();
+  const destinations = getDestinations(locale);
   const cleanPath = normalizePathname(pathname);
   const desktop = useArenaTabIndicator(cleanPath);
   const mobile = useArenaTabIndicator(cleanPath);
   const isContact = cleanPath === "/contact";
   return <>
-    <a href="#main-content" className="arena-skip-link">メインコンテンツへ</a>
+    <a href="#main-content" className="arena-skip-link">{locale === "en" ? "Skip to main content" : "メインコンテンツへ"}</a>
     <header className={`arena-site-header${visible ? "" : " is-hidden"}`}>
       <div className="arena-header-inner">
-        <Link href="/" className="arena-brand" aria-label="ブロラボ ホーム">
+        <Link href="/" className="arena-brand" aria-label={locale === "en" ? "BRAWL LAB Home" : "ブロラボ ホーム"}>
           <BurolaboIcon size={32} />
-          <span>ブロラボ<small>BRAWL LAB</small></span>
+          <span>{locale === "en" ? <>BRAWL LAB<small>META ANALYTICS</small></> : <>ブロラボ<small>BRAWL LAB</small></>}</span>
         </Link>
-        <nav ref={desktop.navigation} className="arena-site-tabbar" aria-label="メインナビゲーション">
+        <nav ref={desktop.navigation} className="arena-site-tabbar" aria-label={locale === "en" ? "Main navigation" : "メインナビゲーション"}>
           <span ref={desktop.indicator} className="arena-nav-indicator arena-desktop-indicator" aria-hidden="true" />
           {destinations.map(item => <Destination key={item.href} item={item} pathname={cleanPath} />)}
         </nav>
@@ -65,11 +72,11 @@ export function ArenaNavigation({ pathname, visible }: { pathname: string; visib
           href="/contact"
           className={`arena-header-contact${isContact ? " is-active" : ""}`}
           aria-current={isContact ? "page" : undefined}
-          aria-label="お問い合わせ・要望"
+          aria-label={locale === "en" ? "Contact & Feedback" : "お問い合わせ・要望"}
           onClick={() => {
             if (cleanPath && !isContact) {
               try {
-                window.sessionStorage.setItem(CONTACT_FROM_STORAGE_KEY, cleanPath);
+                window.sessionStorage.setItem(CONTACT_FROM_STORAGE_KEY, pathname || cleanPath);
               } catch {
                 // Ignore storage restrictions.
               }
@@ -77,14 +84,14 @@ export function ArenaNavigation({ pathname, visible }: { pathname: string; visib
           }}
         >
           <MessageSquarePlus aria-hidden="true" />
-          <span>お問い合わせ</span>
+          <span>{locale === "en" ? "Contact" : "お問い合わせ"}</span>
         </Link>
       </div>
     </header>
-    <nav ref={mobile.navigation} className={`arena-bottom-nav${visible ? "" : " is-hidden"}`} aria-label="モバイルナビゲーション">
+    <nav ref={mobile.navigation} className={`arena-bottom-nav${visible ? "" : " is-hidden"}`} aria-label={locale === "en" ? "Mobile navigation" : "モバイルナビゲーション"}>
       <span ref={mobile.indicator} className="arena-nav-indicator arena-mobile-indicator" aria-hidden="true" />
       {[destinations[3], destinations[1], destinations[2], destinations[4]].map(item =>
-        <Destination key={item.href} item={item} pathname={pathname} mobile />)}
+        <Destination key={item.href} item={item} pathname={cleanPath} mobile />)}
     </nav>
   </>;
 }

@@ -1,21 +1,27 @@
+"use client"
+
 import Link from "@/components/document-link"
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Lightbulb, ShieldCheck } from "lucide-react"
-import { GUIDES, type GuideArticle } from "@/lib/guides"
+import { getGuideBySlug, getGuides, type GuideArticle } from "@/lib/guides"
 import { jstDate } from "@/lib/dates"
+import { useLocale } from "@/lib/locale-context"
 
 const card = "rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 sm:p-6 space-y-3 min-w-0"
 const text = "text-sm sm:text-[15px] leading-relaxed text-zinc-300/90 break-words"
 
-export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
-  const published = jstDate(guide.publishedAt)
-  const updated = jstDate(guide.updatedAt)
-  const otherGuides = GUIDES.filter(item => item.slug !== guide.slug)
+export default function GuideDetailView({ guide: initialGuide }: { guide: GuideArticle }) {
+  const locale = useLocale()
+  const isEn = locale === "en"
+  const guide = getGuideBySlug(initialGuide.slug, locale) ?? initialGuide
+  const published = jstDate(guide.publishedAt, locale)
+  const updated = jstDate(guide.updatedAt, locale)
+  const otherGuides = getGuides(locale).filter(item => item.slug !== guide.slug)
 
   return <article className="arena-workspace max-w-4xl mx-auto space-y-6 sm:space-y-8">
-    <nav aria-label="パンくずリスト" className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-      <Link href="/" className="hover:text-primary hover:underline">ホーム</Link>
+    <nav aria-label={isEn ? "Breadcrumb" : "パンくずリスト"} className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <Link href="/" className="hover:text-primary hover:underline">{isEn ? "Home" : "ホーム"}</Link>
       <span aria-hidden="true">/</span>
-      <Link href="/guides" className="hover:text-primary hover:underline">攻略ガイド</Link>
+      <Link href="/guides" className="hover:text-primary hover:underline">{isEn ? "Guides" : "攻略ガイド"}</Link>
       <span aria-hidden="true">/</span>
       <span className="text-zinc-300 font-medium">{guide.shortTitle}</span>
     </nav>
@@ -27,10 +33,10 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
         </span>
         <span className="inline-flex items-center gap-1 text-muted-foreground">
           <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-          読了目安 約{guide.readingMinutes}分
+          {isEn ? `~${guide.readingMinutes} min read` : `読了目安 約${guide.readingMinutes}分`}
         </span>
-        {published && <span className="text-muted-foreground">公開：<time dateTime={published.iso}>{published.long}</time></span>}
-        {updated && updated.iso !== published?.iso && <span className="text-muted-foreground">更新：<time dateTime={updated.iso}>{updated.long}</time></span>}
+        {published && <span className="text-muted-foreground">{isEn ? "Published: " : "公開："}<time dateTime={published.iso}>{published.long}</time></span>}
+        {updated && updated.iso !== published?.iso && <span className="text-muted-foreground">{isEn ? "Updated: " : "更新："}<time dateTime={updated.iso}>{updated.long}</time></span>}
       </div>
 
       <h1 className="text-2xl sm:text-4xl leading-tight font-extrabold tracking-tight text-zinc-50">
@@ -45,7 +51,7 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
     <section aria-labelledby="guide-takeaways-title" className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-6 space-y-3">
       <h2 id="guide-takeaways-title" className="font-bold text-base text-zinc-100 flex items-center gap-2">
         <CheckCircle2 className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-        この記事の要点
+        {isEn ? "Key Takeaways" : "この記事の要点"}
       </h2>
       <ul className="space-y-2 text-sm leading-relaxed text-zinc-200">
         {guide.takeaways.map(point => (
@@ -57,10 +63,10 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
       </ul>
     </section>
 
-    <nav aria-label="記事の目次" className={card}>
+    <nav aria-label={isEn ? "Table of contents" : "記事の目次"} className={card}>
       <p className="font-bold text-sm text-zinc-200 flex items-center gap-2">
         <BookOpen className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-        目次
+        {isEn ? "Contents" : "目次"}
       </p>
       <ol className="list-decimal pl-5 space-y-1.5 text-sm text-muted-foreground">
         {guide.sections.map(section => (
@@ -109,7 +115,7 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
           {section.tip && (
             <aside className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3.5 text-xs sm:text-sm leading-relaxed text-amber-100/90 flex items-start gap-2.5">
               <Lightbulb className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <p><strong className="text-amber-300">実戦のポイント：</strong>{section.tip}</p>
+              <p><strong className="text-amber-300">{isEn ? "Pro Tip: " : "実戦のポイント："}</strong>{section.tip}</p>
             </aside>
           )}
         </section>
@@ -122,22 +128,24 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
           <ShieldCheck className="w-4 h-4" />
         </span>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">執筆・監修</p>
-          <h2 id="guide-author-title" className="font-bold text-sm sm:text-base text-zinc-100">ブロラボ運営チーム</h2>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{isEn ? "Written & Reviewed By" : "執筆・監修"}</p>
+          <h2 id="guide-author-title" className="font-bold text-sm sm:text-base text-zinc-100">{isEn ? "BRAWL LAB Editorial Team" : "ブロラボ運営チーム"}</h2>
         </div>
       </div>
       <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        Brawl Stars 公式 API から収集した直近60日の対戦データおよびガチバトル（エリート以上）の統計をもとに、再現しやすい立ち回り・ドラフト判断を整理・検証しています。内容のご指摘や改善要望は随時受け付けています。
+        {isEn
+          ? "Our guides are grounded in 60-day match data and Ranked (Mythic+) statistics collected from the official Brawl Stars API, focusing on repeatable gameplay and draft fundamentals. Feedback and corrections are always welcome."
+          : "Brawl Stars 公式 API から収集した直近60日の対戦データおよびガチバトル（エリート以上）の統計をもとに、再現しやすい立ち回り・ドラフト判断を整理・検証しています。内容のご指摘や改善要望は随時受け付けています。"}
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium pt-0.5">
-        <Link href="/about#operator" className="text-primary hover:underline">運営者情報・集計方法を見る</Link>
-        <Link href="/contact" className="text-primary hover:underline">記事の誤り・ご要望を連絡する</Link>
+        <Link href="/about#operator" className="text-primary hover:underline">{isEn ? "About & Methodology" : "運営者情報・集計方法を見る"}</Link>
+        <Link href="/contact" className="text-primary hover:underline">{isEn ? "Report an Issue or Suggest an Edit" : "記事の誤り・ご要望を連絡する"}</Link>
       </div>
     </aside>
 
     <section aria-labelledby="guide-related-tools" className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 sm:p-6 space-y-4">
       <h2 id="guide-related-tools" className="font-bold text-base sm:text-lg text-zinc-100">
-        関連ツール・データを見る
+        {isEn ? "Related Tools & Data" : "関連ツール・データを見る"}
       </h2>
       <div className="grid gap-3 sm:grid-cols-3">
         {guide.relatedLinks.map(item => (
@@ -154,10 +162,10 @@ export default function GuideDetailView({ guide }: { guide: GuideArticle }) {
 
     <section aria-labelledby="guide-more-articles" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="guide-more-articles" className="font-bold text-base sm:text-lg text-zinc-100">他の攻略ガイド</h2>
+        <h2 id="guide-more-articles" className="font-bold text-base sm:text-lg text-zinc-100">{isEn ? "More Strategy Guides" : "他の攻略ガイド"}</h2>
         <Link href="/guides" className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          ガイド一覧へ
+          {isEn ? "All Guides" : "ガイド一覧へ"}
         </Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

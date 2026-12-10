@@ -25,7 +25,8 @@
     "test:map-directory": "node scripts/test-map-directory.mjs",
     "test:contact": "node scripts/test-contact-form.mjs",
     "test:player-search-guidance": "node scripts/test-player-search-guidance.mjs",
-    "test:issues-16-23": "node scripts/test-issues-16-to-23.mjs"
+    "test:issues-16-23": "node scripts/test-issues-16-to-23.mjs",
+    "test:i18n": "node scripts/test-i18n.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

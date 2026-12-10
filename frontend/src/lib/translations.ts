@@ -1,3 +1,54 @@
+import type { Locale } from "./i18n";
+
+export const modeEnglishNames: Record<string, string> = {
+  "brawlBall": "Brawl Ball",
+  "brawlBall5V5": "Brawl Ball 5v5",
+  "gemGrab": "Gem Grab",
+  "gemGrab5V5": "Gem Grab 5v5",
+  "heist": "Heist",
+  "bounty": "Bounty",
+  "bounty5V5": "Bounty 5v5",
+  "hotZone": "Hot Zone",
+  "knockout": "Knockout",
+  "knockout5V5": "Knockout 5v5",
+  "wipeout": "Wipeout",
+  "wipeout5V5": "Wipeout 5v5",
+  "soloShowdown": "Solo Showdown",
+  "duoShowdown": "Duo Showdown",
+  "trioShowdown": "Trio Showdown",
+  "trio_showdown": "Trio Showdown",
+  "duels": "Duels",
+  "basketBrawl": "Basket Brawl",
+  "volleyBrawl": "Volley Brawl",
+  "hunters": "Hunters",
+  "paintBrawl": "Paint Brawl",
+  "payload": "Payload",
+  "siege": "Siege",
+  "takedown": "Takedown",
+  "lonestar": "Lone Star",
+  "presentPlunder": "Present Plunder",
+  "snowtelThieves": "Snowtel Thieves",
+  "superCityRampage": "Super City Rampage",
+  "bossFight": "Boss Fight",
+  "roboRumble": "Robo Rumble",
+  "bigGame": "Big Game",
+  "pumpkinPlunder": "Pumpkin Plunder",
+  "unknown": "Unknown",
+  "airHockey": "Brawl Hockey",
+  "brawlArena": "Brawl Arena",
+  "bombHeist": "Bomb Heist",
+  "deathmatch": "Wipeout",
+  "deathmatch5v5": "Wipeout 5v5",
+  "gunGame": "Drum Roll",
+  "hunterSurvivor": "Hide & Seek",
+  "killConfirmed": "Soul Collector",
+  "loadedShowdown": "Mystery Showdown",
+  "loadedDuoShowdown": "Loaded Duo Showdown",
+  "megaShowdown": "Mega Showdown",
+  "megaDuoShowdown": "Mega Duo Showdown",
+  "treasureHunt": "Treasure Hunt"
+};
+
 export const modeTranslations: Record<string, string> = {
   "brawlBall": "ブロストライカー",
   "brawlBall5V5": "ブロストライカー (5v5)",
@@ -47,13 +98,14 @@ export const modeTranslations: Record<string, string> = {
   "treasureHunt": "トレジャーハント"
 };
 
-export function translateMode(modeName: string): string {
-  if (!modeName || typeof modeName !== "string") return "不明";
-  if (Object.hasOwn(modeTranslations, modeName)) return modeTranslations[modeName];
+export function translateMode(modeName: string, locale: Locale = "ja"): string {
+  if (!modeName || typeof modeName !== "string") return locale === "en" ? "Unknown" : "不明";
+  const table = locale === "en" ? modeEnglishNames : modeTranslations;
+  if (Object.hasOwn(table, modeName)) return table[modeName];
   
   // キャメルケース化/スネークケース正規化マッピング
   const cleanKey = modeName.replace(/[\s_\-]/g, "").toLowerCase();
-  for (const [k, v] of Object.entries(modeTranslations)) {
+  for (const [k, v] of Object.entries(table)) {
     if (k.replace(/[\s_\-]/g, "").toLowerCase() === cleanKey) return v;
   }
   
@@ -403,13 +455,18 @@ for (const [key, value] of Object.entries(mapTranslations)) {
   normalizedMapTranslations[normKey] = value;
 }
 
-export function translateMap(mapName: string): string {
+export function translateMap(mapName: string, locale: Locale = "ja"): string {
   if (!mapName || typeof mapName !== "string") return "";
   
   // gachi_ 接頭辞のストリップ
   let cleanName = mapName.trim();
   if (cleanName.startsWith("gachi_")) {
     cleanName = cleanName.substring(6).trim();
+  }
+
+  if (locale === "en") {
+    if (cleanName.toLowerCase() === "unknown") return "Unknown";
+    return cleanName;
   }
   
   // 完全一致

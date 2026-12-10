@@ -96,14 +96,20 @@ const sourceFiles = (await Promise.all(["src/lib", "edge"].map(async dir => (awa
 const sources = await Promise.all(sourceFiles.map(path => readFile(resolve(root, path), "utf8")))
 await mkdir(resolve(root, "edge"), { recursive: true })
 await writeFile(resolve(root, "edge/generated-shell.json"), JSON.stringify({ links, bodyClass, client: clientPath, version: hash(output.toString() + sources.join("") + links + bodyClass) }))
-// Pre-render the cold-start fallback using exactly the live renderer/payload.
-// Serving these bytes does not consume the edge CPU budget for a second SSR.
+// Pre-render the cold-start fallback using exactly the live renderer/payload
+// for both Japanese (/) and English (/en) routes.
 const renderer = await build({ ...common, entryPoints: ["edge/server.tsx"], write: false })
 const { renderPage, renderNotFound } = await import(`data:text/javascript;base64,${Buffer.from(renderer.outputFiles[0].contents).toString("base64")}`)
+async function writeSingleDocument(page) {
+  const docSubpath = page.path === "/" ? "/index" : page.path === "/en" ? "/en/index" : page.path
+  const filePath = resolve(root, `out/__rendered-pages${docSubpath}.document`)
+  await mkdir(resolve(filePath, ".."), { recursive: true })
+  await writeFile(filePath, renderPage(page))
+}
 async function writeDocument(page) {
-  const path = resolve(root, `out/__rendered-pages${page.path === "/" ? "/index" : page.path}.document`)
-  await mkdir(resolve(path, ".."), { recursive: true })
-  await writeFile(path, renderPage(page))
+  await writeSingleDocument({ ...page, locale: "ja" })
+  const enPath = page.path === "/" ? "/en" : `/en${page.path}`
+  await writeSingleDocument({ ...page, path: enPath, locale: "en" })
 }
 for (const page of directories) await writeDocument(page)
 for (const { slug } of brawlerEntries(snapshot)) await writeDocument({ kind: "detail", path: `/brawlers/${slug}`, data: brawlerPage(snapshot, slug) })
@@ -119,7 +125,7 @@ await writeDocument({ kind: "terms", path: "/terms" })
 await writeDocument({ kind: "guides", path: "/guides" })
 for (const guide of GUIDES) await writeDocument({ kind: "guide", path: `/guides/${guide.slug}`, slug: guide.slug })
 await writeDocument(companion)
-const notFoundHtml = renderNotFound()
+const notFoundHtml = renderNotFound("ja")
 await writeFile(resolve(root, "out/404.html"), notFoundHtml)
 await writeFile(resolve(root, "out/_not-found.html"), notFoundHtml)
 await build({ ...common, entryPoints: ["edge/worker.ts"], outfile: "out/_worker.js" })
@@ -156,6 +162,4 @@ await writeFile(resolve(root, "out/_routes.json"), JSON.stringify({
   ],
 }))
 console.log(`Live character pages built: ${clientPath}`)
-// Browser-oriented React UI dependencies may keep MessageChannels open in Node.
-// Every build/write above is awaited; this command has no remaining work.
 process.exit(0)

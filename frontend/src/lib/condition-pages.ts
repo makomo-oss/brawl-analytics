@@ -2,6 +2,7 @@ import { brawlerEntries, type BrawlerSnapshot, type CharacterStats, type Cohort 
 import { translateMap, translateMode } from "./translations"
 import { SITE_URL } from "./seo"
 import { normalizeDate } from "./dates"
+import { localizePath, type Locale } from "./i18n"
 
 export const MODE_SLUGS: Record<string, string> = {
   soloShowdown: "solo-showdown", duoShowdown: "duo-showdown", brawlBall: "brawl-ball",
@@ -40,6 +41,12 @@ export function isEligibleConditionScope(
     if (row.sample_sufficient === true) sufficientChars += 1
   }
   return totalMatches >= MIN_CONDITION_MATCHES && sufficientChars >= MIN_CONDITION_SUFFICIENT_CHARS
+}
+
+export function conditionLabel(entry: ConditionEntry, locale: Locale = "ja"): string {
+  if (locale === "ja") return entry.label
+  const primaryId = entry.ids.global || entry.ids.gachi || entry.slug
+  return entry.kind === "modes" ? translateMode(primaryId, "en") : translateMap(primaryId, "en")
 }
 
 // One canonical URL combines the two cohorts. No rank/filter URL combinations.
@@ -87,26 +94,67 @@ export function conditionPage(snapshot: BrawlerSnapshot, entry: ConditionEntry, 
     : index.modes.filter(mode => mode.modeIds.some(id => entry.modeIds.includes(id))) }
 }
 
-export const conditionCopy = (entry: ConditionEntry) => ({ title: `ブロスタ ${entry.label}の最強キャラ・勝率`, description: `${entry.label}のキャラ別勝率・使用率・ランキング。全体とガチバトルの実際の対戦データで比較。` })
-export const conditionBreadcrumbs = (entry?: ConditionEntry, kind: "modes" | "maps" = entry?.kind || "modes") => [
-  { name: "ホーム", path: "/" }, { name: "Tier表", path: "/tier" },
-  { name: kind === "modes" ? "モード一覧" : "マップ一覧", path: `/${kind}` },
-  ...(entry ? [{ name: entry.label, path: entry.path }] : []),
-]
-export function collectionSchema(path: string, name: string, breadcrumbs: { name: string; path: string }[], items: { name: string; path: string }[]) {
+export const conditionCopy = (entry: ConditionEntry, locale: Locale = "ja") => {
+  const label = conditionLabel(entry, locale)
+  if (locale === "en") {
+    return {
+      title: `Best Brawlers for ${label} – Win Rates & Meta Tier List`,
+      description: `Live Brawler win rates, use rates, and meta rankings for ${label}. Compare All Matches and Ranked (Mythic+) performance.`,
+    }
+  }
+  return {
+    title: `ブロスタ ${entry.label}の最強キャラ・勝率`,
+    description: `${entry.label}のキャラ別勝率・使用率・ランキング。全体とガチバトルの実際の対戦データで比較。`,
+  }
+}
+
+export const conditionBreadcrumbs = (entry?: ConditionEntry, kind: "modes" | "maps" = entry?.kind || "modes", locale: Locale = "ja") => {
+  if (locale === "en") {
+    return [
+      { name: "Home", path: localizePath("/", "en") },
+      { name: "Tier List", path: localizePath("/tier", "en") },
+      { name: kind === "modes" ? "Modes" : "Maps", path: localizePath(`/${kind}`, "en") },
+      ...(entry ? [{ name: conditionLabel(entry, "en"), path: localizePath(entry.path, "en") }] : []),
+    ]
+  }
+  return [
+    { name: "ホーム", path: "/" }, { name: "Tier表", path: "/tier" },
+    { name: kind === "modes" ? "モード一覧" : "マップ一覧", path: `/${kind}` },
+    ...(entry ? [{ name: entry.label, path: entry.path }] : []),
+  ]
+}
+
+export function collectionSchema(
+  path: string,
+  name: string,
+  breadcrumbs: { name: string; path: string }[],
+  items: { name: string; path: string }[],
+  locale: Locale = "ja",
+) {
   return { "@context": "https://schema.org", "@graph": [
     { "@type": "BreadcrumbList", itemListElement: breadcrumbs.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, item: `${SITE_URL}${item.path}` })) },
-    { "@type": "CollectionPage", "@id": `${SITE_URL}${path}`, url: `${SITE_URL}${path}`, name, inLanguage: "ja", mainEntity: { "@type": "ItemList", itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, url: `${SITE_URL}${item.path}`, item: { "@id": `${SITE_URL}${item.path}#entity` } })) } },
+    { "@type": "CollectionPage", "@id": `${SITE_URL}${path}`, url: `${SITE_URL}${path}`, name, inLanguage: locale, mainEntity: { "@type": "ItemList", itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, url: `${SITE_URL}${item.path}`, item: { "@id": `${SITE_URL}${item.path}#entity` } })) } },
   ] }
 }
+
 export function defaultConditionCohort(data: ConditionPageData): Cohort {
   const hasSufficient = (type: Cohort) => data.cohorts[type].rows.some(row => row.sample_sufficient && Number.isFinite(row.win_rate))
   if (hasSufficient("global")) return "global"
   if (hasSufficient("gachi")) return "gachi"
   return data.cohorts.global.rows.length ? "global" : "gachi"
 }
-export function conditionSchema(data: ConditionPageData) {
+
+export function conditionSchema(data: ConditionPageData, locale: Locale = "ja") {
   // The structured list follows the default visible cohort and table order.
   const rows = data.cohorts[defaultConditionCohort(data)].rows
-  return collectionSchema(data.entry.path, conditionCopy(data.entry).title, conditionBreadcrumbs(data.entry), rows.map(row => ({ name: row.nameJa, path: `/brawlers/${row.slug}` })))
+  return collectionSchema(
+    localizePath(data.entry.path, locale),
+    conditionCopy(data.entry, locale).title,
+    conditionBreadcrumbs(data.entry, data.entry.kind, locale),
+    rows.map(row => ({
+      name: locale === "en" ? row.name : row.nameJa,
+      path: localizePath(`/brawlers/${row.slug}`, locale),
+    })),
+    locale,
+  )
 }

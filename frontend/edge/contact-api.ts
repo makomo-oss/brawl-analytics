@@ -1,4 +1,5 @@
 import { escapeSheetFormula, validateContactInput, type ContactSubmissionInput } from "@/lib/contact"
+import type { Locale } from "@/lib/i18n"
 import { SITE_URL } from "@/lib/seo"
 
 export type ContactEnv = Env & {
@@ -14,6 +15,20 @@ const ALLOWED_WEBHOOK_REDIRECT_HOSTS = new Set(["script.googleusercontent.com"])
 // Serialize concurrent rate-limit checks for the same key within an isolate to prevent TOCTOU races.
 const rateLimitQueues = new Map<string, Promise<unknown>>()
 const isolateRateCounts = new Map<string, { bucket: number; count: number }>()
+
+function inferLocale(request: Request, bodyLocale?: unknown): Locale {
+  if (bodyLocale === "en") return "en"
+  if (bodyLocale === "ja") return "ja"
+  const headerLocale = request.headers.get("X-Brawl-Lab-Locale")
+  if (headerLocale === "en") return "en"
+  const referer = request.headers.get("Referer") || ""
+  if (/\/en(\/|$|\?)/i.test(referer)) return "en"
+  return "ja"
+}
+
+function msg(locale: Locale, ja: string, en: string): string {
+  return locale === "en" ? en : ja
+}
 
 function json(body: Record<string, unknown>, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return Response.json(body, {
@@ -65,13 +80,16 @@ function isAllowedOrigin(request: Request, requestOrigin: string): boolean {
   return secFetchSite === "same-origin"
 }
 
-async function readBoundedJson(request: Request): Promise<{ ok: true; data: ContactSubmissionInput } | { ok: false; status: number; error: string }> {
+async function readBoundedJson(
+  request: Request,
+  locale: Locale,
+): Promise<{ ok: true; data: ContactSubmissionInput & { locale?: string } } | { ok: false; status: number; error: string }> {
   const contentType = request.headers.get("Content-Type") || ""
   if (!contentType.toLowerCase().includes("application/json")) {
-    return { ok: false, status: 415, error: "JSON形式で送信してください。" }
+    return { ok: false, status: 415, error: msg(locale, "JSON形式で送信してください。", "Please submit the form as JSON.") }
   }
   if (!request.body) {
-    return { ok: false, status: 400, error: "送信データが空です。" }
+    return { ok: false, status: 400, error: msg(locale, "送信データが空です。", "Submission payload is empty.") }
   }
   const reader = request.body.getReader()
   const decoder = new TextDecoder()
@@ -83,7 +101,7 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; data: Cont
       if (done) break
       bytes += value.byteLength
       if (bytes > MAX_BODY_BYTES) {
-        return { ok: false, status: 413, error: "送信データが大きすぎます。" }
+        return { ok: false, status: 413, error: msg(locale, "送信データが大きすぎます。", "Submission payload is too large.") }
       }
       text += decoder.decode(value, { stream: true })
     }
@@ -94,11 +112,11 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; data: Cont
   try {
     const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, status: 400, error: "送信データの形式が正しくありません。" }
+      return { ok: false, status: 400, error: msg(locale, "送信データの形式が正しくありません。", "Invalid submission format.") }
     }
-    return { ok: true, data: parsed as ContactSubmissionInput }
+    return { ok: true, data: parsed as ContactSubmissionInput & { locale?: string } }
   } catch {
-    return { ok: false, status: 400, error: "送信データの解析に失敗しました。" }
+    return { ok: false, status: 400, error: msg(locale, "送信データの解析に失敗しました。", "Failed to parse submission payload.") }
   }
 }
 
@@ -107,7 +125,6 @@ async function checkRateLimit(request: Request): Promise<{ allowed: boolean; ret
   const windowBucket = Math.floor(Date.now() / (RATE_LIMIT_WINDOW_SECONDS * 1000))
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`contact:${windowBucket}:${ip}`))
   const keyHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
-  // Always use canonical SITE_URL so custom domains and *.pages.dev share one rate-limit bucket.
   const bucketKey = `${windowBucket}:${keyHash}`
   const cacheKey = new Request(`${SITE_URL}/__contact-rl/${windowBucket}/${keyHash}`)
 
@@ -180,8 +197,6 @@ async function postWebhookSafely(targetUrl: URL, payload: Record<string, unknown
     redirect: "manual",
     signal,
   })
-  // Google Apps Script responds with 302 -> script.googleusercontent.com; follow only
-  // body-less GET on 302/303 to allowlisted HTTPS hosts so 307/308 never forwards the secret.
   for (let hop = 0; hop < 2 && (response.status === 302 || response.status === 303); hop++) {
     const location = response.headers.get("Location")
     await response.body?.cancel()
@@ -207,25 +222,26 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
     return json({ ok: false, error: "Method not allowed" }, 405, { Allow: "POST" })
   }
 
+  let locale = inferLocale(request)
   const requestOrigin = new URL(request.url).origin
   if (!isAllowedOrigin(request, requestOrigin)) {
-    return json({ ok: false, error: "不正な送信元からのリクエストです。" }, 403)
+    return json({ ok: false, error: msg(locale, "不正な送信元からのリクエストです。", "Request rejected due to invalid origin.") }, 403)
   }
 
-  const parsedBody = await readBoundedJson(request)
+  const parsedBody = await readBoundedJson(request, locale)
   if (!parsedBody.ok) {
     return json({ ok: false, error: parsedBody.error }, parsedBody.status)
   }
 
-  const validated = validateContactInput(parsedBody.data)
+  locale = inferLocale(request, parsedBody.data.locale)
+  const validated = validateContactInput(parsedBody.data, locale)
   if (!validated.ok) {
     return json(
-      { ok: false, error: "入力内容を確認してください。", errors: validated.errors },
+      { ok: false, error: msg(locale, "入力内容を確認してください。", "Please check your entries and try again."), errors: validated.errors },
       400,
     )
   }
 
-  // Silently accept honeypot submissions so spam bots do not retry or adapt.
   if (validated.honeypot) {
     return json({ ok: true, id: "BL-0000" }, 200)
   }
@@ -233,7 +249,14 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
   const rate = await checkRateLimit(request)
   if (!rate.allowed) {
     return json(
-      { ok: false, error: "送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。" },
+      {
+        ok: false,
+        error: msg(
+          locale,
+          "送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。",
+          "Rate limit exceeded. Please wait a few minutes before submitting again.",
+        ),
+      },
       429,
       { "Retry-After": String(rate.retryAfter) },
     )
@@ -243,7 +266,14 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
   const webhookSecret = (env.CONTACT_WEBHOOK_SECRET || "").trim()
   if (!webhookUrl || !webhookSecret) {
     return json(
-      { ok: false, error: "現在お問い合わせフォームの受付準備中です。しばらく時間をおいてお試しください。" },
+      {
+        ok: false,
+        error: msg(
+          locale,
+          "現在お問い合わせフォームの受付準備中です。しばらく時間をおいてお試しください。",
+          "The contact form is temporarily unavailable. Please try again later.",
+        ),
+      },
       503,
     )
   }
@@ -256,7 +286,17 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
     }
   } catch {
     console.error("Invalid CONTACT_WEBHOOK_URL configuration")
-    return json({ ok: false, error: "フォーム設定に不備があります。時間をおいてお試しください。" }, 503)
+    return json(
+      {
+        ok: false,
+        error: msg(
+          locale,
+          "フォーム設定に不備があります。時間をおいてお試しください。",
+          "Form configuration error. Please try again later.",
+        ),
+      },
+      503,
+    )
   }
 
   const payload = {
@@ -276,18 +316,48 @@ export async function handleContactRequest(request: Request, env: ContactEnv): P
 
     if (!upstream.ok) {
       console.error("Contact webhook returned HTTP", upstream.status)
-      return json({ ok: false, error: "記録サービスとの通信に失敗しました。時間をおいて再度お試しください。" }, 502)
+      return json(
+        {
+          ok: false,
+          error: msg(
+            locale,
+            "記録サービスとの通信に失敗しました。時間をおいて再度お試しください。",
+            "Failed to communicate with the submission service. Please try again later.",
+          ),
+        },
+        502,
+      )
     }
 
     const result = (await upstream.json().catch(() => null)) as { ok?: boolean; id?: string; error?: string } | null
     if (!result?.ok) {
       console.error("Contact webhook rejected payload", result?.error || "unknown")
-      return json({ ok: false, error: "記録処理に失敗しました。時間をおいて再度お試しください。" }, 502)
+      return json(
+        {
+          ok: false,
+          error: msg(
+            locale,
+            "記録処理に失敗しました。時間をおいて再度お試しください。",
+            "Failed to record your submission. Please try again later.",
+          ),
+        },
+        502,
+      )
     }
 
     return json({ ok: true, id: typeof result.id === "string" ? result.id : null }, 200)
   } catch (error) {
     console.error("Contact webhook fetch failed", String(error))
-    return json({ ok: false, error: "記録サービスへの接続がタイムアウトしました。時間をおいて再度お試しください。" }, 502)
+    return json(
+      {
+        ok: false,
+        error: msg(
+          locale,
+          "記録サービスへの接続がタイムアウトしました。時間をおいて再度お試しください。",
+          "Connection to the submission service timed out. Please try again later.",
+        ),
+      },
+      502,
+    )
   }
 }

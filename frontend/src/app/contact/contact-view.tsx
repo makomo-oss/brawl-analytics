@@ -16,14 +16,15 @@ import {
 } from "lucide-react"
 import Link from "@/components/document-link"
 import {
-  CONTACT_CATEGORIES,
   CONTACT_FROM_STORAGE_KEY,
   CONTACT_LIMITS,
+  getContactCategories,
   sanitizePagePath,
   validateContactInput,
   type ContactCategoryId,
   type ContactField,
 } from "@/lib/contact"
+import { useLocale } from "@/lib/locale-context"
 
 const CATEGORY_ICONS: Record<ContactCategoryId, typeof Lightbulb> = {
   feature: Lightbulb,
@@ -74,17 +75,17 @@ function readInitialSourcePath(): string {
     const queryFrom = new URLSearchParams(window.location.search).get("from")
     if (queryFrom) {
       const sanitized = sanitizePagePath(queryFrom)
-      if (sanitized && sanitized !== "/contact") return sanitized
+      if (sanitized && sanitized !== "/contact" && sanitized !== "/en/contact") return sanitized
     }
     const stored = window.sessionStorage.getItem(CONTACT_FROM_STORAGE_KEY)
     if (stored) {
       window.sessionStorage.removeItem(CONTACT_FROM_STORAGE_KEY)
       const sanitized = sanitizePagePath(stored)
-      if (sanitized && sanitized !== "/contact") return sanitized
+      if (sanitized && sanitized !== "/contact" && sanitized !== "/en/contact") return sanitized
     }
     if (document.referrer) {
       const ref = new URL(document.referrer)
-      if (ref.origin === window.location.origin && ref.pathname !== "/contact") {
+      if (ref.origin === window.location.origin && ref.pathname !== "/contact" && ref.pathname !== "/en/contact") {
         return sanitizePagePath(ref.pathname + ref.search)
       }
     }
@@ -95,6 +96,11 @@ function readInitialSourcePath(): string {
 }
 
 export default function ContactView() {
+  const locale = useLocale()
+  const isEn = locale === "en"
+  const numberLocale = isEn ? "en-US" : "ja-JP"
+  const categories = getContactCategories(locale)
+
   const uid = useId()
   const formTitleId = `${uid}-title`
   const subjectId = `${uid}-subject`
@@ -164,14 +170,17 @@ export default function ContactView() {
     } = {},
     announce = false,
   ) => {
-    const result = validateContactInput({
-      category: nextValues.category ?? category,
-      subject: nextValues.subject ?? subject,
-      message: nextValues.message ?? message,
-      pageUrl: nextValues.pageUrl ?? pageUrl,
-      replyContact: nextValues.replyContact ?? replyContact,
-      website,
-    })
+    const result = validateContactInput(
+      {
+        category: nextValues.category ?? category,
+        subject: nextValues.subject ?? subject,
+        message: nextValues.message ?? message,
+        pageUrl: nextValues.pageUrl ?? pageUrl,
+        replyContact: nextValues.replyContact ?? replyContact,
+        website,
+      },
+      locale,
+    )
     const fieldError = result.ok ? undefined : result.errors[field]
     setErrors((prev) => {
       if (prev[field] === fieldError) return prev
@@ -181,7 +190,7 @@ export default function ContactView() {
       return next
     })
     if (announce && fieldError) {
-      scheduleAnnouncement(`エラー: ${fieldError}`)
+      scheduleAnnouncement(isEn ? `Error: ${fieldError}` : `エラー: ${fieldError}`)
     } else if (!fieldError) {
       setAnnouncement("")
     }
@@ -204,15 +213,18 @@ export default function ContactView() {
     if (isSubmitting) return
     setSubmitError(null)
 
-    const validation = validateContactInput({
-      category,
-      subject,
-      message,
-      pageUrl,
-      replyContact,
-      clientInfo: summarizeClientInfo(),
-      website,
-    })
+    const validation = validateContactInput(
+      {
+        category,
+        subject,
+        message,
+        pageUrl,
+        replyContact,
+        clientInfo: summarizeClientInfo(),
+        website,
+      },
+      locale,
+    )
 
     if (!validation.ok) {
       setTouched({ category: true, subject: true, message: true, pageUrl: true, replyContact: true })
@@ -227,8 +239,13 @@ export default function ContactView() {
     try {
       const response = await fetch("/api/contact", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "X-Brawl-Lab-Locale": locale,
+        },
         body: JSON.stringify({
+          locale,
           category,
           subject,
           message,
@@ -253,8 +270,12 @@ export default function ContactView() {
         setSubmitError(
           body?.error ||
             (response.status === 429
-              ? "送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。"
-              : "送信できませんでした。時間をおいてもう一度お試しください。"),
+              ? (isEn
+                ? "Rate limit exceeded. Please wait a few minutes and try again."
+                : "送信回数が上限に達しました。しばらく時間をおいてから再度お試しください。")
+              : (isEn
+                ? "Unable to send your message. Please try again later."
+                : "送信できませんでした。時間をおいてもう一度お試しください。")),
         )
         return
       }
@@ -272,7 +293,11 @@ export default function ContactView() {
       setErrors({})
       window.requestAnimationFrame(() => successRef.current?.focus())
     } catch {
-      setSubmitError("通信エラーが発生しました。ネットワーク接続をご確認のうえ、もう一度お試しください。")
+      setSubmitError(
+        isEn
+          ? "Network error occurred. Please check your connection and try again."
+          : "通信エラーが発生しました。ネットワーク接続をご確認のうえ、もう一度お試しください。",
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -298,11 +323,19 @@ export default function ContactView() {
           FEEDBACK &amp; SUPPORT
         </p>
         <h1 id={formTitleId} className="text-[1.5rem] sm:text-4xl leading-tight font-extrabold tracking-tight">
-          <span className="inline-block">お問い合わせ・</span>
-          <span className="inline-block">ご要望</span>
+          {isEn ? (
+            "Contact & Feedback"
+          ) : (
+            <>
+              <span className="inline-block">お問い合わせ・</span>
+              <span className="inline-block">ご要望</span>
+            </>
+          )}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          新機能のリクエスト、不具合の報告、キャラ名や統計表示の誤りなど、気軽にお送りください。いただいた内容はすべて運営が確認し、今後の改善に活かします。
+          {isEn
+            ? "Have a feature idea, bug report, or spotted a data or translation issue? Send it our way—we review every submission to keep improving BRAWL LAB."
+            : "新機能のリクエスト、不具合の報告、キャラ名や統計表示の誤りなど、気軽にお送りください。いただいた内容はすべて運営が確認し、今後の改善に活かします。"}
         </p>
       </header>
 
@@ -323,9 +356,13 @@ export default function ContactView() {
               <CheckCircle2 className="h-6 w-6" />
             </span>
             <div className="space-y-1.5 min-w-0">
-              <h2 className="text-xl font-extrabold text-zinc-100">送信を受け付けました</h2>
+              <h2 className="text-xl font-extrabold text-zinc-100">
+                {isEn ? "Message Received" : "送信を受け付けました"}
+              </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                ご連絡ありがとうございます。内容を確認のうえ、順次対応いたします。
+                {isEn
+                  ? "Thank you for reaching out. We will review your submission shortly."
+                  : "ご連絡ありがとうございます。内容を確認のうえ、順次対応いたします。"}
               </p>
             </div>
           </div>
@@ -333,16 +370,16 @@ export default function ContactView() {
           <dl className="arena-contact-summary">
             {submitted.ticketId && (
               <div>
-                <dt>受付ID</dt>
+                <dt>{isEn ? "Reference ID" : "受付ID"}</dt>
                 <dd className="font-mono font-bold text-[#ffe359]">{submitted.ticketId}</dd>
               </div>
             )}
             <div>
-              <dt>種別</dt>
+              <dt>{isEn ? "Category" : "種別"}</dt>
               <dd>{submitted.categoryLabel}</dd>
             </div>
             <div>
-              <dt>件名</dt>
+              <dt>{isEn ? "Subject" : "件名"}</dt>
               <dd className="break-words">{submitted.subject}</dd>
             </div>
           </dl>
@@ -354,10 +391,10 @@ export default function ContactView() {
               className="arena-contact-secondary-btn"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              続けて別の内容を送る
+              {isEn ? "Send another message" : "続けて別の内容を送る"}
             </button>
             <Link href="/" className="arena-contact-submit-btn">
-              ホームに戻る
+              {isEn ? "Back to Home" : "ホームに戻る"}
             </Link>
           </div>
         </section>
@@ -386,11 +423,11 @@ export default function ContactView() {
 
           <fieldset className="arena-contact-fieldset">
             <legend className="arena-contact-label">
-              種別
-              <span className="arena-contact-badge is-required">必須</span>
+              {isEn ? "Category" : "種別"}
+              <span className="arena-contact-badge is-required">{isEn ? "Required" : "必須"}</span>
             </legend>
             <div className="arena-contact-category-grid">
-              {CONTACT_CATEGORIES.map((item) => {
+              {categories.map((item) => {
                 const Icon = CATEGORY_ICONS[item.id]
                 const radioId = `${uid}-cat-${item.id}`
                 const checked = category === item.id
@@ -429,11 +466,13 @@ export default function ContactView() {
 
           <div className="arena-contact-field">
             <label htmlFor={subjectId} className="arena-contact-label">
-              件名
-              <span className="arena-contact-badge is-optional">任意</span>
+              {isEn ? "Subject" : "件名"}
+              <span className="arena-contact-badge is-optional">{isEn ? "Optional" : "任意"}</span>
             </label>
             <p id={subjectHintId} className="arena-contact-hint">
-              未入力の場合は内容の先頭から自動設定されます（{CONTACT_LIMITS.subjectMax}文字以内）。
+              {isEn
+                ? `If left blank, the beginning of your message is used automatically (up to ${CONTACT_LIMITS.subjectMax} characters).`
+                : `未入力の場合は内容の先頭から自動設定されます（${CONTACT_LIMITS.subjectMax}文字以内）。`}
             </p>
             <input
               ref={subjectRef}
@@ -442,7 +481,7 @@ export default function ContactView() {
               type="text"
               maxLength={CONTACT_LIMITS.subjectMax}
               enterKeyHint="next"
-              placeholder="例：マップ別ページに検索フィルターを追加してほしい"
+              placeholder={isEn ? "e.g., Add a search filter to the map rankings page" : "例：マップ別ページに検索フィルターを追加してほしい"}
               value={subject}
               aria-invalid={subjectInvalid ? "true" : "false"}
               aria-describedby={subjectInvalid ? `${subjectHintId} ${subjectErrorId}` : subjectHintId}
@@ -465,15 +504,17 @@ export default function ContactView() {
           <div className="arena-contact-field">
             <div className="arena-contact-label-row">
               <label htmlFor={messageId} className="arena-contact-label">
-                内容
-                <span className="arena-contact-badge is-required">必須</span>
+                {isEn ? "Message" : "内容"}
+                <span className="arena-contact-badge is-required">{isEn ? "Required" : "必須"}</span>
               </label>
               <span className="arena-contact-counter" aria-hidden="true">
-                {messageCount.toLocaleString("ja-JP")} / {CONTACT_LIMITS.messageMax.toLocaleString("ja-JP")}
+                {messageCount.toLocaleString(numberLocale)} / {CONTACT_LIMITS.messageMax.toLocaleString(numberLocale)}
               </span>
             </div>
             <p id={messageHintId} className="arena-contact-hint">
-              {CONTACT_LIMITS.messageMin}〜{CONTACT_LIMITS.messageMax.toLocaleString("ja-JP")}文字。不具合の場合は発生した手順や端末も書いていただけると助かります。
+              {isEn
+                ? `${CONTACT_LIMITS.messageMin}–${CONTACT_LIMITS.messageMax.toLocaleString(numberLocale)} characters. For bug reports, steps to reproduce and device info are super helpful.`
+                : `${CONTACT_LIMITS.messageMin}〜${CONTACT_LIMITS.messageMax.toLocaleString(numberLocale)}文字。不具合の場合は発生した手順や端末も書いていただけると助かります。`}
             </p>
             <textarea
               ref={messageRef}
@@ -483,7 +524,7 @@ export default function ContactView() {
               minLength={CONTACT_LIMITS.messageMin}
               maxLength={CONTACT_LIMITS.messageMax}
               rows={6}
-              placeholder="要望や気づいたことを自由にご記入ください"
+              placeholder={isEn ? "Share your request, bug report, or feedback..." : "要望や気づいたことを自由にご記入ください"}
               value={message}
               aria-invalid={messageInvalid ? "true" : "false"}
               aria-describedby={messageInvalid ? `${messageHintId} ${messageErrorId}` : messageHintId}
@@ -505,11 +546,13 @@ export default function ContactView() {
 
           <div className="arena-contact-field">
             <label htmlFor={pageUrlId} className="arena-contact-label">
-              関連ページ
-              <span className="arena-contact-badge is-optional">任意</span>
+              {isEn ? "Related Page" : "関連ページ"}
+              <span className="arena-contact-badge is-optional">{isEn ? "Optional" : "任意"}</span>
             </label>
             <p id={pageUrlHintId} className="arena-contact-hint">
-              直前に見ていたページがある場合は自動で入ります。不要な場合は空欄のままで問題ありません。
+              {isEn
+                ? "Auto-filled if you navigated from another page. Leave blank if not applicable."
+                : "直前に見ていたページがある場合は自動で入ります。不要な場合は空欄のままで問題ありません。"}
             </p>
             <input
               ref={pageUrlRef}
@@ -521,7 +564,7 @@ export default function ContactView() {
               autoCapitalize="none"
               spellCheck={false}
               enterKeyHint="next"
-              placeholder="例：/tier または https://brawl-lab.sozai-hub.com/brawlers/amber"
+              placeholder={isEn ? "e.g., /en/tier or https://brawl-lab.sozai-hub.com/en/brawlers/amber" : "例：/tier または https://brawl-lab.sozai-hub.com/brawlers/amber"}
               value={pageUrl}
               aria-invalid={pageUrlInvalid ? "true" : "false"}
               aria-describedby={pageUrlInvalid ? `${pageUrlHintId} ${pageUrlErrorId}` : pageUrlHintId}
@@ -543,11 +586,13 @@ export default function ContactView() {
 
           <div className="arena-contact-field">
             <label htmlFor={replyId} className="arena-contact-label">
-              返信先（メールまたはX ID）
-              <span className="arena-contact-badge is-optional">任意</span>
+              {isEn ? "Reply Contact (Email or X handle)" : "返信先（メールまたはX ID）"}
+              <span className="arena-contact-badge is-optional">{isEn ? "Optional" : "任意"}</span>
             </label>
             <p id={replyHintId} className="arena-contact-hint">
-              返信が必要な場合のみ、メールアドレスまたはXのID（例：@username）をご記入ください。未記入でも送信できます。
+              {isEn
+                ? "Only needed if you would like a reply. Enter an email address or X handle (e.g., @username)."
+                : "返信が必要な場合のみ、メールアドレスまたはXのID（例：@username）をご記入ください。未記入でも送信できます。"}
             </p>
             <input
               ref={replyRef}
@@ -560,7 +605,7 @@ export default function ContactView() {
               autoCapitalize="none"
               spellCheck={false}
               enterKeyHint="done"
-              placeholder="例：メールアドレス または @username"
+              placeholder={isEn ? "e.g., you@example.com or @username" : "例：メールアドレス または @username"}
               value={replyContact}
               aria-invalid={replyInvalid ? "true" : "false"}
               aria-describedby={replyInvalid ? `${replyHintId} ${replyErrorId}` : replyHintId}
@@ -596,19 +641,21 @@ export default function ContactView() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>送信中...</span>
+                  <span>{isEn ? "Sending..." : "送信中..."}</span>
                 </>
               ) : (
                 <>
                   <Send className="h-4 w-4" aria-hidden="true" />
-                  <span>送信する</span>
+                  <span>{isEn ? "Send Message" : "送信する"}</span>
                 </>
               )}
             </button>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              送信内容は運営確認・改善のみに利用し、外部に公開しません。
+              {isEn
+                ? "Submissions are used strictly for review and site improvements, and are never shared publicly."
+                : "送信内容は運営確認・改善のみに利用し、外部に公開しません。"}
               <Link href="/privacy" className="text-primary hover:underline ml-1">
-                プライバシーポリシー
+                {isEn ? "Privacy Policy" : "プライバシーポリシー"}
               </Link>
             </p>
           </div>

@@ -1,5 +1,3 @@
-import type { Cohort, CohortData, ConditionRow } from "./brawler-page-data"
-
 export interface BrawlerEditorial {
   role: string
   overview: string
@@ -7,56 +5,6 @@ export interface BrawlerEditorial {
   playstyle: string
   draftTip: string
   counterplay: string
-  dynamicStats?: boolean
-}
-
-export interface ResolvedBrawlerEditorial extends BrawlerEditorial {
-  draftTipDynamic?: string
-  counterplayDynamic?: string
-}
-
-const TEAM_3V3_MODES = new Set(["knockout", "bounty", "heist", "brawlBall", "gemGrab", "hotZone"])
-const MIN_MODE_MATCHES = 200
-
-const formatModeWithRate = (row: ConditionRow) => `${row.label}（${row.win_rate.toFixed(1)}%）`
-
-function buildDynamicDraftTip(scopeLabel: string, cohortData: CohortData): string | undefined {
-  const teamModes = cohortData.modes.filter(row => TEAM_3V3_MODES.has(row.id))
-  const strongModes = teamModes
-    .filter(row => row.total_matches >= MIN_MODE_MATCHES && row.win_rate >= 52.0)
-    .sort((a, b) => b.win_rate - a.win_rate || b.total_matches - a.total_matches)
-    .slice(0, 2)
-  const weakModes = teamModes
-    .filter(row => row.total_matches >= MIN_MODE_MATCHES && row.win_rate < 47.0)
-    .sort((a, b) => a.win_rate - b.win_rate || b.total_matches - a.total_matches)
-    .slice(0, 2)
-  const topAllies = cohortData.allies.slice(0, 3)
-
-  const modeChunks: string[] = []
-  if (strongModes.length > 0) {
-    modeChunks.push(`${strongModes.map(formatModeWithRate).join("・")}が好調`)
-  }
-  if (weakModes.length > 0) {
-    modeChunks.push(`${weakModes.map(formatModeWithRate).join("・")}は注意`)
-  }
-
-  const sentences: string[] = []
-  if (modeChunks.length > 0) {
-    sentences.push(`${scopeLabel}：${modeChunks.join("／")}。`)
-  }
-  if (topAllies.length > 0) {
-    const prefix = sentences.length === 0 ? `${scopeLabel}の` : ""
-    sentences.push(`${prefix}好相性の味方は${topAllies.map(row => row.nameJa).join("・")}。`)
-  }
-
-  return sentences.length > 0 ? sentences.join("") : undefined
-}
-
-function buildDynamicCounterplay(scopeLabel: string, cohortData: CohortData): string | undefined {
-  const topCounters = cohortData.unfavorable.slice(0, 3)
-  if (topCounters.length === 0) return undefined
-  const names = topCounters.map(row => `${row.nameJa}（${row.win_rate.toFixed(1)}%）`).join("・")
-  return `${scopeLabel}の苦手対面：${names}`
 }
 
 const BRAWLER_EDITORIALS: Record<string, BrawlerEditorial> = {
@@ -75,7 +23,6 @@ const BRAWLER_EDITORIALS: Record<string, BrawlerEditorial> = {
       "開けたマップや賞金稼ぎ・ノックアウト・強奪で早出ししやすい枠です。壁破壊と好相性な他スナイパーと組むと、序盤から射線差で押し切れます。",
     counterplay:
       "弾速の遅さを突いて不規則に切り返す動きが有効です。距離を詰められる高機動アサシンや、召喚物で単発ロケットを受け止められるキャラを当てると苦しくなります。",
-    dynamicStats: true,
   },
   rico: {
     role: "反射弾ミッド・壁マップ特化",
@@ -547,21 +494,4 @@ export const EDITORIAL_BRAWLER_COUNT = Object.keys(BRAWLER_EDITORIALS).length
 
 export function getBrawlerEditorial(slug: string): BrawlerEditorial | null {
   return Object.hasOwn(BRAWLER_EDITORIALS, slug) ? BRAWLER_EDITORIALS[slug] : null
-}
-
-export function resolveBrawlerEditorial(
-  slug: string,
-  cohort: Cohort,
-  cohortData: CohortData,
-): ResolvedBrawlerEditorial | null {
-  const editorial = getBrawlerEditorial(slug)
-  if (!editorial) return null
-  if (!editorial.dynamicStats) return editorial
-
-  const scopeLabel = cohort === "global" ? "全体データ" : "ガチバトル（エリート以上）"
-  return {
-    ...editorial,
-    draftTipDynamic: buildDynamicDraftTip(scopeLabel, cohortData),
-    counterplayDynamic: buildDynamicCounterplay(scopeLabel, cohortData),
-  }
 }

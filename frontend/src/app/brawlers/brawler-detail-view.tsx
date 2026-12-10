@@ -23,7 +23,7 @@ import {
   Users,
 } from "lucide-react"
 import type { BrawlerPageData, Cohort, CohortData, ConditionRow, PairRow } from "@/lib/brawler-page-data"
-import { resolveBrawlerEditorial } from "@/lib/brawler-editorial"
+import { getBrawlerEditorial } from "@/lib/brawler-editorial"
 import { conditionPath, MODE_SLUGS } from "@/lib/condition-pages"
 import DocumentLink from "@/components/document-link"
 import { brawlerSummary } from "@/lib/page-insights"
@@ -406,7 +406,7 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
   const activeCohort: Cohort = visibleCohorts.includes(selected) ? selected : visibleCohorts[0]
   const activeCohortData = data.cohorts[activeCohort]
   const activeStats = activeCohortData.stats
-  const editorial = resolveBrawlerEditorial(data.slug, activeCohort, activeCohortData)
+  const editorial = getBrawlerEditorial(data.slug)
   const summary = brawlerSummary(data)
   const hasAnyPairs =
     activeCohortData.favorable.length > 0 || activeCohortData.unfavorable.length > 0 || activeCohortData.allies.length > 0
@@ -637,11 +637,6 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
                 ピック・編成の目安
               </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.draftTip}</p>
-              {editorial.draftTipDynamic && (
-                <p className="text-[12px] leading-relaxed text-[#9fb3d9] tabular-nums pt-1.5 border-t border-white/[0.08]">
-                  {editorial.draftTipDynamic}
-                </p>
-              )}
             </article>
             <article className="arena-brawler-tip-card is-counter">
               <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-orange-400">
@@ -649,11 +644,6 @@ export default function BrawlerDetailView({ data }: { data: BrawlerPageData }) {
                 対策・弱点
               </h3>
               <p className="text-[13px] leading-relaxed text-[#b6c5e2]">{editorial.counterplay}</p>
-              {editorial.counterplayDynamic && (
-                <p className="text-[12px] leading-relaxed text-[#9fb3d9] tabular-nums pt-1.5 border-t border-white/[0.08]">
-                  {editorial.counterplayDynamic}
-                </p>
-              )}
             </article>
           </div>
         </section>

@@ -156,6 +156,8 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const playerInputRef = useRef<HTMLInputElement>(null)
   const clubInputRef = useRef<HTMLInputElement>(null)
+  const dashboardNavRef = useRef<HTMLElement>(null)
+  const pendingTabScrollRef = useRef(false)
 
   // クライアントサイド・インメモリキャッシュ (0ms即時表示用)
   const dashboardCacheRef = useRef<Record<string, any>>({})
@@ -171,6 +173,27 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
       activeSyncAbortRef.current?.abort()
     }
   }, [])
+
+  useEffect(() => {
+    if (!pendingTabScrollRef.current) return
+    pendingTabScrollRef.current = false
+    const target = dashboardNavRef.current
+    if (!target) return
+    const rafId = window.requestAnimationFrame(() => {
+      const headerOffset = window.innerWidth <= 640 ? 72 : 88
+      const top = Math.max(0, Math.round(window.scrollY + target.getBoundingClientRect().top - headerOffset))
+      window.scrollTo({ top, behavior: "auto" })
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [activeTab])
+
+  const handleNavigateTab = (tab: DashboardTab) => {
+    const navTop = dashboardNavRef.current?.getBoundingClientRect().top ?? 0
+    if (tab === "battles" || navTop < 88) {
+      pendingTabScrollRef.current = true
+    }
+    setActiveTab(tab)
+  }
 
   // 外部クリックでサジェストを閉じる
   useEffect(() => {
@@ -1116,7 +1139,7 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
           )}
 
           {/* Unified Single-Layer Cockpit Workspace Tab Bar */}
-          <nav className="arena-dash-nav" aria-label="ダッシュボード表示切替">
+          <nav ref={dashboardNavRef} className="arena-dash-nav" aria-label="ダッシュボード表示切替">
             <div className="arena-dash-tablist arena-hscroll-fade" role="tablist" aria-label="戦績セクション">
               {([
                 { id: "summary", label: "サマリー", Icon: Sparkles, count: null },
@@ -1193,9 +1216,13 @@ export default function PlayerView({ defaultTag }: { defaultTag?: string }) {
             days={analysisDays}
             matchType={analysisType}
             recentBattles={data.recent_battles || []}
-            onNavigateTab={setActiveTab}
+            onNavigateTab={handleNavigateTab}
             onOpenBattles={() => {
               setBattleTab(analysisType === "gachi" ? "ranked" : analysisType === "normal" ? "normal" : "all")
+              setResultFilter("all")
+              setModeFilter("all")
+              setShowAllBattles(false)
+              pendingTabScrollRef.current = true
               setActiveTab("battles")
             }}
             onSummaryMeta={setAnalysisMeta}

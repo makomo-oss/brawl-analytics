@@ -19,6 +19,7 @@ import GuidesIndexView from "@/app/guides/guides-index-view"
 import GuideDetailView from "@/app/guides/guide-detail-view"
 import { getGuideBySlug } from "@/lib/guides"
 import { SiteFooter } from "@/components/site-footer"
+import { LanguageSuggestion } from "@/components/language-suggestion"
 import DraftCompanionPage from "@/app/companion/companion-view"
 import type { DraftCategories } from "@/lib/draft-categories"
 import { createRouteLoader, isAdFreePath, isRuntimePath, shouldUseFullDocumentNavigation, type RouteDocument } from "./route-loader"
@@ -247,6 +248,7 @@ export function App({ page }: { page: RuntimePage }) {
                 {isEn ? "Skip to main content" : "メインコンテンツへスキップ"}
               </a>
               <MainNav />
+              <LanguageSuggestion />
               {pending && (
                 <div role="status" aria-live="polite" className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-primary/80 animate-pulse">
                   <span className="sr-only">{isEn ? "Loading page..." : "ページを読み込み中..."}</span>

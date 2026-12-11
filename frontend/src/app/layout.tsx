@@ -3,6 +3,7 @@ import "./globals.css";
 import { Inter } from "next/font/google";
 import { MainNav } from "@/components/main-nav";
 import { SiteFooter } from "@/components/site-footer";
+import { LanguageSuggestion } from "@/components/language-suggestion";
 import { SITE_URL, searchCopy } from "@/lib/seo";
 import { siteNodes } from "@/lib/site-schema";
 
@@ -115,6 +116,7 @@ export default function RootLayout({
       </head>
       <body className={`${inter.className} min-h-screen bg-background text-foreground antialiased`}>
         <MainNav />
+        <LanguageSuggestion />
         <main id="main-content" tabIndex={-1} className="container mx-auto px-3 pt-2.5 pb-20 sm:px-6 sm:pt-6 sm:pb-24 lg:p-8 max-w-7xl">
           {children}
           <SiteFooter />

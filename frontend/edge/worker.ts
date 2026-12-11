@@ -17,7 +17,6 @@ import { handleContactRequest, type ContactEnv } from "./contact-api"
 import {
   LOCALE_COOKIE,
   SET_LANG_PARAM,
-  detectPreferredLocale,
   isCrawlerUserAgent,
   isLocale,
   localeFromPath,
@@ -456,19 +455,15 @@ async function handleRoute(
     if (path !== url.pathname) return Response.redirect(`${url.origin}${path}${url.search}`, 308)
     const basePath = stripLocalePrefix(path)
 
-    // Auto-redirect non-Japanese human visitors from Japanese URLs to /en/...
-    // Never redirect search/social/ad crawlers, and always respect the explicit locale cookie.
+    // Japanese URLs are never redirected based on a guessed language or country, so
+    // crawlers and Google tools (AdSense preview, URL inspection) always get the page
+    // they asked for. Visitors whose browser prefers English see a client-side banner
+    // instead (LanguageSuggestion). Only an explicit choice (?set_lang=en cookie) redirects.
     if (locale === "ja" && isHtmlPage && request.method === "GET") {
       const userAgent = request.headers.get("User-Agent")
       if (!isCrawlerUserAgent(userAgent)) {
         const cookieLocale = parseLocaleCookie(request.headers.get("Cookie"))
-        const shouldRedirectToEn =
-          cookieLocale === "en" ||
-          (cookieLocale === null &&
-            detectPreferredLocale(
-              request.headers.get("Accept-Language"),
-              request.headers.get("CF-IPCountry"),
-            ) === "en")
+        const shouldRedirectToEn = cookieLocale === "en"
         if (shouldRedirectToEn) {
           const enTarget = localizePath(basePath, "en")
           return new Response(null, {
@@ -477,7 +472,7 @@ async function handleRoute(
               ...SECURITY_HEADERS,
               Location: `${url.origin}${enTarget}${url.search}`,
               "Cache-Control": "private, no-store",
-              Vary: "Accept-Language, Cookie",
+              Vary: "Cookie",
             },
           })
         }

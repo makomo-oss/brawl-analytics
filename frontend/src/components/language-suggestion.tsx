@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { usePathname } from "next/navigation"
 import { useLocale } from "@/lib/locale-context"
 import { LOCALE_COOKIE, parseLocaleCookie, switchLocaleHref, type Locale } from "@/lib/i18n"
@@ -17,23 +17,28 @@ function browserPrefersOther(locale: Locale): boolean {
   return locale === "ja" ? !prefersJa : prefersJa
 }
 
+// Browser language and the locale cookie never change while the page is open,
+// so there is nothing to subscribe to. The server snapshot is false, which keeps
+// the server HTML identical for everyone and avoids a hydration mismatch.
+const subscribe = () => () => {}
+
 export function LanguageSuggestion() {
   const locale = useLocale()
   const pathname = usePathname() || "/"
-  const [visible, setVisible] = useState(false)
+  const suggested = useSyncExternalStore(
+    subscribe,
+    () => !parseLocaleCookie(document.cookie) && browserPrefersOther(locale),
+    () => false,
+  )
+  const [dismissed, setDismissed] = useState(false)
 
-  useEffect(() => {
-    if (parseLocaleCookie(document.cookie)) return
-    setVisible(browserPrefersOther(locale))
-  }, [locale])
-
-  if (!visible) return null
+  if (!suggested || dismissed) return null
 
   const target: Locale = locale === "ja" ? "en" : "ja"
   const dismiss = () => {
     const secure = window.location.protocol === "https:" ? "; Secure" : ""
     document.cookie = `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
-    setVisible(false)
+    setDismissed(true)
   }
 
   return <div lang={target} className="mx-auto mt-2 max-w-2xl px-3 sm:px-4">

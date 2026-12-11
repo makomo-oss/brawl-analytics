@@ -4,7 +4,7 @@ import { useBrawlerCatalog } from "@/lib/use-brawler-catalog"
 import { useState, useEffect, useRef } from "react";
 import Link from "@/components/document-link";
 import { useRouter } from "next/navigation";
-import { Search, ArrowRight, TrendingUp, TrendingDown, Clock, User, Flame, Users, AlertCircle, Loader2 } from "lucide-react";
+import { Search, ArrowRight, TrendingUp, TrendingDown, Clock, User, Flame, Users, AlertCircle, Loader2, Gamepad2, Map as MapIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +13,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { getBrawlerInfo, getRankImage } from "@/lib/brawlers";
 import { API_URL } from "@/lib/config";
-import { ArenaHeroStage, ArenaToolCards } from "@/components/arena-home-panels";
+import { ArenaHeroStage, ArenaToolLinks } from "@/components/arena-home-panels";
 import type { TierListData } from "@/lib/tier-data";
 import { brawlerPath } from "@/lib/brawler-paths";
-import { BrawlerDirectoryLink } from "@/components/brawler-directory-link";
 import { BrawlerPreviewLink } from "@/components/brawler-preview-link";
 
 import { characterDetailUrl, initialMatchup, type InitialMatchups } from "@/lib/matchup-preview";
@@ -30,6 +29,8 @@ import { getGuides } from "@/lib/guides";
 import { useLocale } from "@/lib/locale-context";
 import { localizePath } from "@/lib/i18n";
 
+const FEATURED_GUIDE_SLUGS = ["how-to-use-brawl-lab-walkthrough", "ranked-ban-pick-basics", "how-to-read-tier-and-winrate"];
+
 interface RecentSearch {
   tag: string;
   name?: string;
@@ -41,6 +42,11 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
   const isEn = locale === "en";
   const numberLocale = isEn ? "en-US" : "ja-JP";
   const guides = getGuides(locale);
+  // The home page features three starter guides; /guides keeps the full list.
+  const featuredGuides = [
+    ...FEATURED_GUIDE_SLUGS.flatMap(slug => guides.filter(guide => guide.slug === slug)),
+    ...guides.filter(guide => !FEATURED_GUIDE_SLUGS.includes(guide.slug)),
+  ].slice(0, 3);
   const router = useRouter();
   const [searchInput, setSearchInput] = useState("");
   const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
@@ -330,8 +336,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       <section className="arena-home-hero">
         <div className="arena-hero-copy">
         <p className="arena-home-kicker">
-          <span aria-hidden="true">✦</span>{" "}
-          {isEn ? "BRAWL LAB / BRAWL STARS META ANALYTICS" : "ブロラボ / ブロスタ攻略・分析ツール"}
+          {isEn ? "Brawl Stars meta & stats tools" : "ブロスタ攻略・分析ツール"}
         </p>
         <h1 className="arena-home-title">
           {isEn ? (
@@ -495,11 +500,7 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
         <ArenaHeroStage />
       </section>
 
-      <ArenaToolCards />
-      <nav aria-label={isEn ? "Mode and map rankings" : "モード・マップのランキング"} className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-        <Link href="/modes" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">{isEn ? "Rankings by Mode" : "モード別ランキング"}</Link>
-        <Link href="/maps" className="inline-flex items-center min-h-10 sm:min-h-0 py-1 hover:text-primary">{isEn ? "Rankings by Map" : "マップ別ランキング"}</Link>
-      </nav>
+      <ArenaToolLinks />
 
       {/* ========================================================================= */}
       {/* プレイヤー名検索 複数候補選択モーダル (Sheet/Modal) */}
@@ -610,12 +611,9 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
                   onIntent={() => { if (!initialMatchup(initialMatchups, char.id, "gachi")) void fetchPublicStats(characterDetailUrl(API_URL, char.id)).catch(() => {}); }}
                   className={`arena-meta-card${isSp ? " is-top-tier" : ""}`}
                 >
-                  <div className="arena-meta-card-label">
-                    <span>THE META LINEUP</span>
-                    <Badge className="arena-meta-tier">
-                      {char.tier}
-                    </Badge>
-                  </div>
+                  <Badge className="arena-meta-tier">
+                    {char.tier}
+                  </Badge>
 
                   <div className="arena-meta-portrait relative flex items-center justify-center">
                     <User aria-hidden="true" className="w-8 h-8 text-primary/40" />
@@ -650,25 +648,11 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
           </div>
         )}
         <DataSummary summary={homeSummary} className="text-xs sm:text-sm" />
-      </section>
-
-      {/* ========================================================================= */}
-      {/* ③ 優先度: クイックアクセス (控えめな補助カード) */}
-      {/* ========================================================================= */}
-      <section className="arena-directory-callout" aria-labelledby="arena-directory-title">
-        <span className="arena-directory-icon"><Users aria-hidden="true" /></span>
-        <div>
-          <p className="arena-section-eyebrow">FIND YOUR NEXT MAIN</p>
-          <h2 id="arena-directory-title">{isEn ? "Find your next main." : "次の相棒を、見つけよう。"}</h2>
-          <p>
-            {isEn
-              ? "Compare win rates, best maps, and head-to-head matchups across every brawler."
-              : "キャラごとの勝率や対面相性をチェック。気になるキャラから、分析を深めよう。"}
-          </p>
-        </div>
-        <BrawlerDirectoryLink className="arena-directory-action">
-          {isEn ? "Browse All Brawlers" : "キャラ一覧を見る"}<ArrowRight aria-hidden="true" />
-        </BrawlerDirectoryLink>
+        <nav aria-label={isEn ? "Rankings by mode and map" : "モード・マップから探す"} className="arena-home-quick">
+          <span className="arena-home-quick-label">{isEn ? "Explore by" : "ほかの切り口で探す"}</span>
+          <Link href="/modes" className="arena-home-quick-chip"><Gamepad2 aria-hidden="true" />{isEn ? "Rankings by Mode" : "モード別ランキング"}</Link>
+          <Link href="/maps" className="arena-home-quick-chip"><MapIcon aria-hidden="true" />{isEn ? "Rankings by Map" : "マップ別ランキング"}</Link>
+        </nav>
       </section>
 
       {/* ========================================================================= */}
@@ -682,20 +666,20 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
               {isEn
-                ? "Learn Ranked ban/pick strategy, how to interpret win rates and confidence intervals, and mode-by-mode fundamentals."
-                : "ガチバトルのBAN・ピック戦略から、勝率・信頼区間の読み方、モード別の立ち回りまでを解説しています。"}
+                ? `Three guides to start with. All ${guides.length} guides, from Ranked ban/pick strategy to mode-by-mode play, are in the guide list.`
+                : `はじめての人向けの3本。BAN・ピック戦略やモード別の立ち回りなど、全${guides.length}本はガイド一覧から。`}
             </p>
           </div>
           <Link
             href="/guides"
             className="text-xs font-semibold text-primary hover:text-primary/80 inline-flex items-center gap-1 min-h-11 transition-colors py-2 shrink-0"
           >
-            {isEn ? "View All Guides" : "すべての攻略ガイドを見る"} <ArrowRight className="w-3.5 h-3.5" />
+            {isEn ? `View All ${guides.length} Guides` : `すべての攻略ガイドを見る（${guides.length}本）`} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {guides.map((guide) => (
+          {featuredGuides.map((guide) => (
             <article
               key={guide.slug}
               className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4 flex flex-col justify-between gap-3 hover:border-primary/40 transition-colors"

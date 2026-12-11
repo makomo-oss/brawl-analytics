@@ -68,9 +68,10 @@
   .arena-fighter-spike { --arena-deal-x: 18px; animation-delay: 200ms; }
   .arena-stage-versus { animation: arena-accent 360ms var(--arena-ease-out) 240ms backwards; }
   .arena-stage-sticker { animation: arena-enter 300ms var(--arena-ease-out) 280ms backwards; }
-  .arena-tool-card { animation: arena-enter 420ms var(--arena-ease-out) var(--arena-stagger, 80ms) backwards; }
-  .arena-tool-card:nth-child(2) { --arena-stagger: 125ms; }
-  .arena-tool-card:nth-child(3) { --arena-stagger: 170ms; }
+  .arena-hero-tool { animation: arena-enter 420ms var(--arena-ease-out) var(--arena-stagger, 80ms) backwards; }
+  .arena-hero-tool:nth-child(2) { --arena-stagger: 125ms; }
+  .arena-hero-tool:nth-child(3) { --arena-stagger: 170ms; }
+  .arena-hero-tool:nth-child(4) { --arena-stagger: 215ms; }
 
   /* Replace the older whole-page slide with a quiet heading and panel entrance. */
   .arena-workspace { animation: none; }
@@ -113,7 +114,7 @@
   }
 
   /* Small, immediate feedback. No animated dimensions, layout, or input delays. */
-  .arena-tool-card, .arena-meta-card, .arena-directory-card, .arena-tier-brawler,
+  .arena-hero-tool, .arena-meta-card, .arena-directory-card, .arena-tier-brawler,
   .arena-stage-action, .arena-directory-action, .arena-search-button, .arena-history-chip,
   .arena-workspace [data-slot="button"], .arena-workspace [data-slot="select-trigger"] {
     transition: transform var(--arena-motion-medium) var(--arena-ease-out),
@@ -135,7 +136,7 @@
   .arena-search-form { transition: box-shadow 220ms var(--arena-ease-control); }
   .arena-bottom-nav { transition: transform 260ms var(--arena-ease-out); }
   :is(.arena-stage-action, .arena-directory-action, .arena-search-button,
-      .arena-tool-card, .arena-meta-card, .arena-directory-card, .arena-tier-brawler):active,
+      .arena-hero-tool, .arena-meta-card, .arena-directory-card, .arena-tier-brawler):active,
   .arena-workspace [data-slot="button"]:not(:disabled):not([aria-disabled="true"]):active {
     scale: .985;
   }
@@ -194,9 +195,8 @@
   body:has(.arena-home, .arena-workspace) :is([data-slot="sheet-content"], [data-slot="sheet-overlay"], [data-slot="select-content"]) {
     animation: none !important; transition: none !important; scroll-behavior: auto !important;
   }
-  .arena-tool-card:hover, .arena-meta-card:hover,
+  .arena-hero-tool:hover, .arena-meta-card:hover,
   .arena-directory-card:hover, .arena-tier-brawler:hover,
-  .arena-meta-card:hover .arena-meta-portrait,
-  .arena-tool-card:hover .arena-tool-action svg { transform: none; }
-  .arena-tool-card:hover .arena-tool-icon { transform: rotate(-6deg); }
+  .arena-meta-card:hover .arena-meta-portrait { transform: none; }
+  .arena-hero-tool:hover .arena-tool-icon { transform: rotate(-6deg); }
 }

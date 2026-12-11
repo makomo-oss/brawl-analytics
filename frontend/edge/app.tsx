@@ -207,7 +207,7 @@ export function App({ page }: { page: RuntimePage }) {
     }
     const onIntent = (event: Event) => {
       const link = findLink(event)
-      if (!link?.closest(".arena-site-header, .arena-bottom-nav, .arena-tool-card")) return
+      if (!link?.closest(".arena-site-header, .arena-bottom-nav, .arena-hero-tool")) return
       const url = new URL(link.href, location.href)
       if (hasLoadedAds() && isAdFreePath(url.pathname)) return
       if (url.origin === location.origin && isPrimaryPath(url.pathname) && url.pathname !== location.pathname) void loader.load(url.pathname).catch(() => {})

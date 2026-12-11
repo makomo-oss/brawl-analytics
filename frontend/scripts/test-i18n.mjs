@@ -143,17 +143,21 @@ try {
     assert(html.includes('data-locale-switch="true"') && html.includes(">English</a>"), `${jaPath} must include footer English switch link`)
   }
 
-  // 3. Verify human auto-redirect based on Accept-Language and CF-IPCountry
+  // 3. Japanese URLs are never redirected on a guessed language or country
+  // (Google tools such as the AdSense preview look like ordinary browsers abroad).
   const humanUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36"
   {
     const res = await req("/", { "User-Agent": humanUA, "Accept-Language": "en-US,en;q=0.9" })
-    assert.equal(res.status, 302, "English human visitor on / should redirect to /en")
-    assert.equal(res.headers.get("Location"), "https://example.com/en")
+    assert.equal(res.status, 200, "English-language visitor on / must get the Japanese page, not a redirect")
   }
   {
     const res = await req("/tier", { "User-Agent": humanUA, "CF-IPCountry": "US" })
-    assert.equal(res.status, 302, "US human visitor on /tier should redirect to /en/tier")
-    assert.equal(res.headers.get("Location"), "https://example.com/en/tier")
+    assert.equal(res.status, 200, "US visitor on /tier must get the Japanese page, not a redirect")
+  }
+  {
+    const res = await req("/", { "User-Agent": humanUA, "Accept-Language": "en-US", "CF-IPCountry": "US", Cookie: "brawl_lab_locale=en" })
+    assert.equal(res.status, 302, "An explicit English choice (cookie) still redirects to /en")
+    assert.equal(res.headers.get("Location"), "https://example.com/en")
   }
   {
     const res = await req("/", { "User-Agent": humanUA, "Accept-Language": "ja-JP,ja;q=0.9,en;q=0.5", "CF-IPCountry": "JP" })
@@ -209,7 +213,7 @@ try {
     assert(xml.includes('hreflang="x-default"'), "sitemap must include x-default hreflang")
   }
 
-    console.log("PASS: i18n verification (16 EN routes, 0 Japanese leaks, bidirectional hreflang, bot-safe auto-redirect, cookie override, dual-locale sitemap)")
+    console.log("PASS: i18n verification (16 EN routes, 0 Japanese leaks, bidirectional hreflang, no guessed-language redirect, cookie override, dual-locale sitemap)")
 } finally {
   globalThis.fetch = original.fetch
   globalThis.caches = original.caches

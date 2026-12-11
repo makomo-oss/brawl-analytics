@@ -335,16 +335,17 @@ export default function CockpitHomePage({ initialTierData, initialMatchups }: { 
       {/* ========================================================================= */}
       <section className="arena-home-hero">
         <div className="arena-hero-copy">
-        <p className="arena-home-kicker">
+        {/* h1 carries the search phrase; the catchcopy below keeps the large display style. */}
+        <h1 className="arena-home-kicker">
           {isEn ? "Brawl Stars meta & stats tools" : "ブロスタ攻略・分析ツール"}
-        </p>
-        <h1 className="arena-home-title">
+        </h1>
+        <p className="arena-home-title">
           {isEn ? (
             <>Find your<br /><span>win condition.</span></>
           ) : (
             <>勝ち筋、<br /><span>見つけた。</span></>
           )}
-        </h1>
+        </p>
         <p className="arena-home-description">
           {isEn ? (
             <>Back your instincts with real match data.<br />Free player stats, live meta tier lists, and Ranked ban/pick draft tools.</>

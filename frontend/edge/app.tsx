@@ -264,7 +264,7 @@ export function App({ page }: { page: RuntimePage }) {
                   </div>
                 </div>
               )}
-              <main id="main-content" tabIndex={-1} className={`flex-1 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:pb-12 focus:outline-none arena-route-motion arena-route-${direction}`} data-route-revision={revision}>
+              <main id="main-content" tabIndex={-1} className={`container mx-auto w-full max-w-7xl flex-1 px-3 pt-2.5 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:pb-12 focus:outline-none arena-route-motion arena-route-${direction}`} data-route-revision={revision}>
                 {visits.map(visit => {
                   const visible = visit.page.path === current.page.path
                   const visitLocale = visit.page.locale || localeFromPath(visit.page.path)

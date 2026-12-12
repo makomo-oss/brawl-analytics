@@ -412,7 +412,10 @@ async function handleRoute(
         })
       }
 
-      const legacyTarget = LEGACY_REDIRECTS[rawBasePath]
+      // The old /dashboard?tag=... player links now live at /player?tag=...; without a tag they still go home.
+      const legacyTarget = /^\/dashboard\/?$/.test(rawBasePath) && url.searchParams.get("tag")?.trim()
+        ? "/player"
+        : LEGACY_REDIRECTS[rawBasePath]
       if (legacyTarget) {
         return new Response(null, {
           status: 301,

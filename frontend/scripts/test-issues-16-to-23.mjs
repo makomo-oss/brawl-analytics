@@ -270,7 +270,7 @@ try {
   }
 
   // 2. Legacy 301 redirects handled directly in Worker
-  for (const [from, to] of [["/tier-list", "/tier"], ["/dashboard", "/"], ["/ai-coach", "/companion"], ["/guide.html", "/"], ["/player/2PP", "/player?tag=2PP"]]) {
+  for (const [from, to] of [["/tier-list", "/tier"], ["/dashboard", "/"], ["/ai-coach", "/companion"], ["/guide.html", "/"], ["/player/2PP", "/player?tag=2PP"], ["/dashboard?tag=2LRQGL8CJQ", "/player?tag=2LRQGL8CJQ"], ["/dashboard/?tag=%232LRQGL8CJQ", "/player?tag=%232LRQGL8CJQ"], ["/en/dashboard?tag=2PP", "/en/player?tag=2PP"], ["/dashboard?tag=", "/?tag="]]) {
     const r = await worker.fetch(new Request(`https://brawl-lab.sozai-hub.com${from}`), workerEnv, workerCtx)
     assert.equal(r.status, 301)
     assert.equal(r.headers.get("Location"), `https://brawl-lab.sozai-hub.com${to}`)

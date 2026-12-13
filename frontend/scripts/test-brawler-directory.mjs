@@ -39,6 +39,16 @@ const sameRarity = entries.map(row => ({...row, rarity:{id:4,name:"Epic"}}))
 assert.deepEqual(select(sameRarity, "", "rarity", "global").map(row=>row.slug), slugs("", "japanese"))
 assert.deepEqual(slugs("", "japanese"), ["8-bit", "amber", "mr-p", "larry-lawrie", "new-hero"])
 assert.deepEqual(entries, original, "Search and sorting must not mutate the input")
+const fallbackSnapshot = {
+  overview: {
+    global: { characters: { RUBY: stats(50, 1, 100), AMBER: stats(50, 1, 100) }, tiers: { B: ["RUBY"] } },
+    gachi: { characters: {}, tiers: {} },
+  },
+  catalog: [{ name: "Ruby", nameJa: "Ruby", imageUrl: "" }, { name: "Amber", nameJa: "アンバー（API）", imageUrl: "" }],
+}
+const fallbackNames = Object.fromEntries(brawlerEntries(fallbackSnapshot).map(row => [row.slug, row.nameJa]))
+assert.equal(fallbackNames.ruby, "ルビー", "An untranslated API name must not replace the bundled Japanese name")
+assert.equal(fallbackNames.amber, "アンバー（API）", "A real API translation still wins")
 const snapshot = JSON.parse(await readFile(".seo-data/brawler-pages.json", "utf8"))
 const actual = brawlerEntries(snapshot)
 assert.equal(select(actual, "", "japanese", "global").length, actual.length)

@@ -117,4 +117,26 @@ for (const map of addedMaps) {
 }
 assert.equal(translateMap("unknown"), "不明")
 
+// ゲーム内の日本語表記（公式の告知と照合済みのもの）
+for (const [map, ja] of [
+  ["Gem Fort", "エメラルドの要塞"],
+  ["Last Stop", "ラストストップ"],
+  ["Spiraling Out", "スパイラルピッチ"],
+  ["Passing Through", "スルーパス"],
+  ["Sunken harbor", "アンダーハーバー"],
+  ["Sudden Movements", "予備動作ゼロ"],
+  ["Hard Rock Mine", "ごつごつ坑道"],
+  ["gachi_Kaboom Canyon", "どんぱち谷"],
+  ["Arene En Folie", "マッドアリーナ"],
+  ["Hop Skip And Jump", "ホップステップジャンプ"],
+]) {
+  assert.equal(translateMap(map), ja, map)
+}
+assert.equal(translateMap("Gem Fort", "en"), "Gem Fort")
+
+// API のマップ一覧にあるマップは、日本語版で英語のまま出ない
+const { default: mapCatalog } = await import("../src/lib/map-catalog.json", { with: { type: "json" } })
+const untranslated = Object.keys(mapCatalog).filter(map => translateMap(map) === map && !/^[0-9\s.+=-]+$/.test(map) && map !== "GG 2.0")
+assert.deepEqual(untranslated, [])
+
 console.log(`PASS: Thunder Frogs, ${addedModes.length} modes, and ${addedMaps.length} maps verified`)

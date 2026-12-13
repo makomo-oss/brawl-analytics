@@ -33,8 +33,14 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
   const subjects = getDirectorySortSubjects(locale)
   const sortKeys = Object.keys(sorts) as DirectorySort[]
   // Picking another item starts at its natural direction (あ→ん for names, 高い順 for numbers);
-  // picking the item that is already selected flips the direction instead.
-  const pickSort = (key: DirectorySort) => {
+  // picking the item that is already selected flips the direction instead. An explicit
+  // direction (from the arrow in the phone sheet) is applied as given.
+  const pickSort = (key: DirectorySort, next?: SortDirection) => {
+    if (next) {
+      setSort(key)
+      setDirection(next)
+      return
+    }
     if (key === sort) {
       setDirection((current) => (current === "asc" ? "desc" : "asc"))
       return
@@ -240,10 +246,10 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
             <SheetTitle className="arena-dir-sheet-title">
               {pickerKind === "rarity" ? (isEn ? "Filter by rarity" : "レア度で絞り込む") : (isEn ? "Sort by" : "並び替え")}
             </SheetTitle>
-            <SheetDescription className="sr-only">
+            <SheetDescription className={pickerKind === "sort" ? "arena-dir-sheet-hint" : "sr-only"}>
               {pickerKind === "rarity"
                 ? (isEn ? "Choose a rarity to show only those brawlers." : "選んだレア度のキャラだけを表示します。")
-                : (isEn ? "Tap the selected item again to reverse the order." : "選んでいる項目をもう一度タップすると逆順になります。")}
+                : (isEn ? "Tap the arrow to reverse the order, then tap the item to apply." : "矢印を押すと向きが変わります。項目を押すと決定します。")}
             </SheetDescription>
           </SheetHeader>
           {pickerKind === "rarity" ? (
@@ -276,23 +282,33 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
             <div className="arena-dir-sort-rows">
               {sortKeys.map((key) => {
                 const active = sort === key
+                // Each row shows the direction it would apply: the current one when selected,
+                // otherwise that item's natural direction.
+                const rowDirection = active ? direction : defaultSortDirection[key]
+                const rowLabel = sortDirectionLabel(key, rowDirection, locale)
+                const RowArrow = rowDirection === "asc" ? ArrowUp : ArrowDown
+                const flipped: SortDirection = rowDirection === "asc" ? "desc" : "asc"
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`arena-dir-sort-row ${active ? "is-active" : ""}`}
-                    aria-pressed={active}
-                    aria-label={active ? `${subjects[key]} ${directionLabel}（${flipHint}）` : subjects[key]}
-                    onClick={() => choose(() => pickSort(key))}
-                  >
-                    <span className="arena-dir-sort-row-label">{subjects[key]}</span>
-                    {active && (
-                      <span className="arena-dir-sort-row-dir" aria-hidden="true">
-                        <DirectionArrow className="arena-dir-sort-row-arrow" />
-                        {directionLabel}
-                      </span>
-                    )}
-                  </button>
+                  <div key={key} className={`arena-dir-sort-row ${active ? "is-active" : ""}`}>
+                    <button
+                      type="button"
+                      className="arena-dir-sort-row-main"
+                      aria-pressed={active}
+                      aria-label={isEn ? `Sort by ${subjects[key]}, ${rowLabel}` : `${subjects[key]}（${rowLabel}）で並べる`}
+                      onClick={() => choose(() => pickSort(key, rowDirection))}
+                    >
+                      <span className="arena-dir-sort-row-label">{subjects[key]}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="arena-dir-sort-row-dir"
+                      aria-label={isEn ? `Reverse ${subjects[key]} (now ${rowLabel})` : `${subjects[key]}の向きを切り替える（今は${rowLabel}）`}
+                      onClick={() => pickSort(key, flipped)}
+                    >
+                      <RowArrow aria-hidden="true" className="arena-dir-sort-row-arrow" />
+                      {rowLabel}
+                    </button>
+                  </div>
                 )
               })}
             </div>

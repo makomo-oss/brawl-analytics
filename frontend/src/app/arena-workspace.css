@@ -563,7 +563,8 @@ html.dark {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
 }
-.arena-dir-picker-dir { margin-left: 6px; font-size: 12px; font-weight: 800; color: #ffd84d; }
+.arena-dir-picker-dir { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; font-size: 12px; font-weight: 800; color: #ffd84d; vertical-align: middle; }
+.arena-dir-picker-arrow { width: 14px; height: 14px; stroke-width: 2.75; }
 .arena-dir-picker :is(.arena-dir-picker-main, .arena-dir-picker-clear):focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
 .arena-dir-sheet.arena-dir-sheet {
   z-index: 60; max-height: 85vh; overflow-y: auto;
@@ -589,25 +590,24 @@ html.dark {
 .arena-dir-sheet-option.is-active .arena-dir-rarity-count { color: #ffe359; }
 .arena-dir-sheet-option.is-active > .arena-rarity-gem { box-shadow: 0 0 8px var(--gem); outline: none; }
 .arena-dir-sheet-option:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
-/* Sort sheet: one row per subject, each with its two directions as buttons. */
+/* Sort sheet: one row per subject; tapping the selected row again flips its direction. */
 .arena-dir-sort-rows { display: grid; gap: 8px; }
 .arena-dir-sort-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px; align-items: center; gap: 6px;
-  padding: 6px 6px 6px 14px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 52px; padding: 0 16px; border-radius: 12px; text-align: left;
   border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(11, 17, 34, 0.9);
 }
 .arena-dir-sort-row.is-active { border-color: rgba(255, 206, 0, 0.6); background: rgba(255, 206, 0, 0.06); }
-.arena-dir-sort-row-label {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
-  font-size: 14px; font-weight: 800; color: #e6edf9; white-space: nowrap;
-}
+.arena-dir-sort-row:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
+.arena-dir-sort-row-label { min-width: 0; font-size: 14px; font-weight: 800; color: #e6edf9; white-space: nowrap; }
 .arena-dir-sort-row.is-active .arena-dir-sort-row-label { color: #ffe359; }
-.arena-dir-sort-dir {
-  height: 40px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04); color: #c8d3ea; font-size: 13px; font-weight: 700; white-space: nowrap;
+.arena-dir-sort-row-dir {
+  display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px 6px 8px; border-radius: 999px;
+  background: #ffce00; color: #0f1526; font-size: 12px; font-weight: 800; white-space: nowrap;
 }
-.arena-dir-sort-dir.is-active { background: #ffce00; border-color: #ffce00; color: #0f1526; }
-.arena-dir-sort-dir:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
+.arena-dir-sort-row-arrow { width: 16px; height: 16px; stroke-width: 2.75; }
+.arena-dir-sort-btn { display: inline-flex; align-items: center; gap: 3px; }
+.arena-dir-sort-arrow { width: 14px; height: 14px; stroke-width: 2.75; }
 .arena-tier-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 28px; height: 22px; padding: 0 7px; border-radius: 6px;
@@ -1496,7 +1496,7 @@ body:has(.arena-workspace, .arena-home) [data-slot="select-item"][data-highlight
   .arena-workspace [data-slot="button"][class~="bg-primary"]:not(:disabled):hover { filter: brightness(1.06); }
   .arena-dir-picker:not(.is-set):hover,
   .arena-dir-sheet-option:not(.is-active):hover,
-  .arena-dir-sort-dir:not(.is-active):hover { border-color: rgba(255, 255, 255, 0.28); }
+  .arena-dir-sort-row:not(.is-active):hover { border-color: rgba(255, 255, 255, 0.28); }
   .arena-workspace [role="tab"]:not([aria-selected="true"]):hover { background: rgba(255, 255, 255, 0.06); color: #f8fafc; }
   .arena-dash-tab:not([aria-selected="true"]):not(.is-active):hover { background: rgba(255, 255, 255, 0.07); color: #f8fafc; }
   .arena-dash-filter-btn:hover { border-color: rgba(255, 255, 255, 0.28); color: #f8fafc; }

@@ -552,6 +552,11 @@ html.dark {
 }
 .arena-dir-picker.is-set { border-color: rgba(255, 206, 0, 0.75); background: rgba(255, 206, 0, 0.1); }
 .arena-dir-picker.is-set .arena-dir-picker-main { padding-right: 4px; }
+/* When a rarity is chosen the gem and yellow frame already say "rarity"; keep the word for screen readers only so the name fits. */
+.arena-dir-picker.is-set .arena-dir-picker-key {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
 .arena-dir-picker.is-set .arena-dir-picker-value { color: #ffe359; }
 .arena-dir-picker :is(.arena-dir-picker-main, .arena-dir-picker-clear):focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
 .arena-dir-sheet.arena-dir-sheet {

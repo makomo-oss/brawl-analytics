@@ -127,6 +127,7 @@ export const mapTranslations: Record<string, string> = {
   "Crimson Water": "悪の水",
   "Flaring Phoenix (Knockout)": "燃える不死鳥",
   "Mined Out": "地雷原",
+  "Patchwork Peril": "パッチワークの危機",
   "Quadrant Clash": "四分割バトル",
   "Roundabout Rumble": "ラウンドアバウト乱闘",
   "unknown": "不明"

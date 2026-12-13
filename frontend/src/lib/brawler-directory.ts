@@ -19,6 +19,25 @@ export function getDirectorySorts(locale: Locale = "ja") {
   return locale === "en" ? directorySortsEn : directorySorts
 }
 
+/** Short labels for buttons with little room (phone picker, PC segment). */
+export const directorySortsShort = {
+  japanese: "名前順",
+  rarity: "レア度順",
+  win_rate: "勝率順",
+  use_rate: "使用率順",
+} as const
+
+export const directorySortsShortEn = {
+  japanese: "Name",
+  rarity: "Rarity",
+  win_rate: "Win Rate",
+  use_rate: "Use Rate",
+} as const
+
+export function getDirectorySortsShort(locale: Locale = "ja") {
+  return locale === "en" ? directorySortsShortEn : directorySortsShort
+}
+
 export type DirectorySort = keyof typeof directorySorts
 export type DirectoryEntry = ReturnType<typeof brawlerEntries>[number]
 

@@ -18,6 +18,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    env:
+      # secrets.* cannot be used in an `if:` condition, so expose it as an env var for the check below.
+      RENDER_URL: ${{ secrets.RENDER_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,9 +35,7 @@ jobs:
         run: pip install -r backend/requirements.txt
 
       - name: Wake Render API if configured
-        if: ${{ secrets.RENDER_URL != '' }}
-        env:
-          RENDER_URL: ${{ secrets.RENDER_URL }}
+        if: ${{ env.RENDER_URL != '' }}
         run: |
           for i in {1..6}; do
             STATUS=$(curl -s --max-time 15 -o /dev/null -w "%{http_code}" "$RENDER_URL/ping" || echo "000")

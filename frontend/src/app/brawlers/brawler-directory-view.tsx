@@ -3,13 +3,18 @@
 import { useState } from "react"
 import Link from "@/components/document-link"
 import Image from "next/image"
-import { ArrowLeft, Search, Users, X } from "lucide-react"
+import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Search, Users, X } from "lucide-react"
 import type { brawlerEntries, Cohort } from "@/lib/brawler-page-data"
-import { brawlerRarityLabel, filterAndSortBrawlers, getDirectorySorts, type DirectorySort } from "@/lib/brawler-directory"
+import { brawlerRarityLabel, filterAndSortBrawlers, getDirectorySorts, getDirectorySortsShort, type DirectorySort } from "@/lib/brawler-directory"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { FaqSection } from "@/components/faq-section"
 import { brawlersDirectoryFaq } from "@/lib/faq"
 import { useLocale } from "@/lib/locale-context"
 import { getBrawlerDisplayName } from "@/lib/brawlers"
+
+function RarityGem({ id }: { id: number | "all" }) {
+  return <span aria-hidden="true" className="arena-rarity-gem" data-rarity={id} />
+}
 
 const controlStyle = "h-11 w-full rounded-xl border text-base sm:text-sm outline-none transition-colors"
 
@@ -20,16 +25,34 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
   const [sort, setSort] = useState<DirectorySort>("japanese")
   const [cohort, setCohort] = useState<Cohort>("global")
   const [rarityFilter, setRarityFilter] = useState<number | "all">("all")
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerKind, setPickerKind] = useState<"rarity" | "sort">("rarity")
 
   const sorts = getDirectorySorts(locale)
+  const shortSorts = getDirectorySortsShort(locale)
+  const sortKeys = Object.keys(sorts) as DirectorySort[]
   const rarityOptions = Array.from(
     entries.reduce((map, entry) => {
-      if (entry.rarity?.id != null && !map.has(entry.rarity.id)) {
-        map.set(entry.rarity.id, brawlerRarityLabel(entry, locale))
-      }
+      const id = entry.rarity?.id
+      if (id == null) return map
+      const current = map.get(id)
+      if (current) current.count += 1
+      else map.set(id, { id, label: brawlerRarityLabel(entry, locale), count: 1 })
       return map
-    }, new Map<number, string>())
-  ).sort((a, b) => a[0] - b[0])
+    }, new Map<number, { id: number; label: string; count: number }>()).values()
+  ).sort((a, b) => a.id - b.id)
+  const selectedRarityLabel = rarityFilter === "all"
+    ? (isEn ? "All" : "すべて")
+    : rarityOptions.find((option) => option.id === rarityFilter)?.label ?? (isEn ? "All" : "すべて")
+
+  const openPicker = (kind: "rarity" | "sort") => {
+    setPickerKind(kind)
+    setPickerOpen(true)
+  }
+  const choose = (apply: () => void) => {
+    apply()
+    setPickerOpen(false)
+  }
 
   const sortedAndSearched = filterAndSortBrawlers(entries, query, sort, cohort, locale)
   const visible = rarityFilter === "all"
@@ -76,8 +99,8 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
       </header>
 
       <section aria-label={isEn ? "Find a brawler" : "キャラを探す"} className="arena-dir-filterbar">
-        <div className="arena-dir-controls">
-          <div className="relative flex-1 min-w-0">
+        <div className="arena-dir-toolbar">
+          <div className="arena-dir-search relative min-w-0">
             <label htmlFor="brawler-search" className="sr-only">{isEn ? "Search brawler name" : "キャラ名を検索"}</label>
             <Search aria-hidden="true" className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground pointer-events-none" />
             <input
@@ -101,41 +124,79 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
             )}
           </div>
 
-          <div className="w-full sm:w-56 shrink-0">
-            <label htmlFor="brawler-sort" className="sr-only">{isEn ? "Sort by" : "並び替え"}</label>
-            <select
-              id="brawler-sort"
-              value={sort}
-              onChange={(event) => setSort(event.target.value as DirectorySort)}
-              className={`${controlStyle} px-3`}
-            >
-              {Object.entries(sorts).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
+          <div className="arena-dir-sort-seg">
+            <span className="arena-dir-filter-label" aria-hidden="true">{isEn ? "Sort" : "並び順"}</span>
+            <div className="arena-tier-seg-group" role="group" aria-label={isEn ? "Sort by" : "並び替え"}>
+              {sortKeys.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  title={sorts[key]}
+                  className={`arena-tier-seg-btn ${sort === key ? "is-active" : ""}`}
+                  aria-pressed={sort === key}
+                  onClick={() => setSort(key)}
+                >
+                  {shortSorts[key]}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
         </div>
 
-        <div className="arena-dir-rarity-pills arena-hscroll-fade" role="group" aria-label={isEn ? "Rarity filter" : "レア度フィルター"}>
-          <button
-            type="button"
-            className={`arena-tier-seg-btn ${rarityFilter === "all" ? "is-active" : ""}`}
-            aria-pressed={rarityFilter === "all"}
-            onClick={() => setRarityFilter("all")}
-          >
-            {isEn ? "All" : "すべて"}
-          </button>
-          {rarityOptions.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`arena-tier-seg-btn ${rarityFilter === id ? "is-active" : ""}`}
-              aria-pressed={rarityFilter === id}
-              onClick={() => setRarityFilter(id)}
-            >
-              {label}
+        <div className="arena-dir-pickers">
+          <div className={`arena-dir-picker ${rarityFilter !== "all" ? "is-set" : ""}`}>
+            <button type="button" className="arena-dir-picker-main" aria-haspopup="dialog" onClick={() => openPicker("rarity")}>
+              <RarityGem id={rarityFilter} />
+              <span className="arena-dir-picker-key">{isEn ? "Rarity" : "レア度"}</span>
+              <span className="arena-dir-picker-value">{selectedRarityLabel}</span>
+              {rarityFilter === "all" && <ChevronDown aria-hidden="true" className="arena-dir-picker-end" />}
             </button>
-          ))}
+            {rarityFilter !== "all" && (
+              <button
+                type="button"
+                className="arena-dir-picker-clear"
+                aria-label={isEn ? "Clear rarity filter" : "レア度の絞り込みを解除"}
+                onClick={() => setRarityFilter("all")}
+              >
+                <X aria-hidden="true" className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <div className="arena-dir-picker">
+            <button type="button" className="arena-dir-picker-main" aria-haspopup="dialog" onClick={() => openPicker("sort")}>
+              <ArrowUpDown aria-hidden="true" className="arena-dir-picker-icon" />
+              <span className="arena-dir-picker-key">{isEn ? "Sort" : "並び"}</span>
+              <span className="arena-dir-picker-value">{shortSorts[sort]}</span>
+              <ChevronDown aria-hidden="true" className="arena-dir-picker-end" />
+            </button>
+          </div>
+        </div>
+
+        <div className="arena-dir-rarity-row">
+          <span className="arena-dir-filter-label" aria-hidden="true">{isEn ? "Rarity" : "レア度"}</span>
+          <div className="arena-dir-rarity-chips" role="group" aria-label={isEn ? "Rarity filter" : "レア度フィルター"}>
+            <button
+              type="button"
+              className={`arena-tier-seg-btn ${rarityFilter === "all" ? "is-active" : ""}`}
+              aria-pressed={rarityFilter === "all"}
+              onClick={() => setRarityFilter("all")}
+            >
+              {isEn ? "All" : "すべて"}
+            </button>
+            {rarityOptions.map(({ id, label, count }) => (
+              <button
+                key={id}
+                type="button"
+                className={`arena-tier-seg-btn ${rarityFilter === id ? "is-active" : ""}`}
+                aria-pressed={rarityFilter === id}
+                onClick={() => setRarityFilter(id)}
+              >
+                <RarityGem id={id} />
+                {label}
+                <span className="arena-dir-rarity-count">{count}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <p role="status" aria-live="polite" className="sr-only">
@@ -147,6 +208,63 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
           </p>
         )}
       </section>
+
+      <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>
+        <SheetContent side="bottom" className="arena-dir-sheet">
+          <SheetHeader className="arena-dir-sheet-header">
+            <SheetTitle className="arena-dir-sheet-title">
+              {pickerKind === "rarity" ? (isEn ? "Filter by rarity" : "レア度で絞り込む") : (isEn ? "Sort by" : "並び替え")}
+            </SheetTitle>
+            <SheetDescription className="sr-only">
+              {pickerKind === "rarity"
+                ? (isEn ? "Choose a rarity to show only those brawlers." : "選んだレア度のキャラだけを表示します。")
+                : (isEn ? "Choose the order of the brawler list." : "キャラ一覧の並び順を選びます。")}
+            </SheetDescription>
+          </SheetHeader>
+          {pickerKind === "rarity" ? (
+            <div className="arena-dir-sheet-options" role="group" aria-label={isEn ? "Rarity filter" : "レア度フィルター"}>
+              <button
+                type="button"
+                className={`arena-dir-sheet-option is-wide ${rarityFilter === "all" ? "is-active" : ""}`}
+                aria-pressed={rarityFilter === "all"}
+                onClick={() => choose(() => setRarityFilter("all"))}
+              >
+                <RarityGem id="all" />
+                <span className="arena-dir-sheet-option-label">{isEn ? "All" : "すべて"}</span>
+                <span className="arena-dir-rarity-count">{entries.length}</span>
+              </button>
+              {rarityOptions.map(({ id, label, count }, index) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`arena-dir-sheet-option ${rarityOptions.length % 2 === 1 && index === rarityOptions.length - 1 ? "is-wide" : ""} ${rarityFilter === id ? "is-active" : ""}`}
+                  aria-pressed={rarityFilter === id}
+                  onClick={() => choose(() => setRarityFilter(id))}
+                >
+                  <RarityGem id={id} />
+                  <span className="arena-dir-sheet-option-label">{label}</span>
+                  <span className="arena-dir-rarity-count">{count}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="arena-dir-sheet-options is-list" role="group" aria-label={isEn ? "Sort by" : "並び替え"}>
+              {sortKeys.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`arena-dir-sheet-option is-wide ${sort === key ? "is-active" : ""}`}
+                  aria-pressed={sort === key}
+                  onClick={() => choose(() => setSort(key))}
+                >
+                  <span className="arena-dir-sheet-option-label">{sorts[key]}</span>
+                  {sort === key && <Check aria-hidden="true" className="w-4 h-4 ml-auto" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
 
       <div className="arena-jewel-grid">
         {visible.map((entry) => {

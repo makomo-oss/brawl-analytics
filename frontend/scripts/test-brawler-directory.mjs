@@ -3,7 +3,7 @@ import { build } from "esbuild"
 import { readFile } from "node:fs/promises"
 
 const output = await build({ stdin: { contents: 'export * from "./src/lib/brawler-directory"; export { brawlerEntries } from "./src/lib/brawler-page-data"', resolveDir: process.cwd() }, bundle: true, format: "esm", platform: "node", write: false })
-const { filterAndSortBrawlers: select, normalizeBrawlerSearch: normalize, brawlerEntries, directorySorts, brawlerRarityLabel } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
+const { filterAndSortBrawlers: select, normalizeBrawlerSearch: normalize, brawlerEntries, directorySorts, directorySortsShort, directorySortsShortEn, brawlerRarityLabel } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
 const stats = (win_rate, use_rate, total_matches, sample_sufficient = true) => ({ win_rate, use_rate, total_matches, sample_sufficient })
 const entry = (slug, name, nameJa, global, gachi, rarity = null) => ({ slug, name, nameJa, imageUrl: "", rarity, directoryStats: { global, gachi } })
 const entries = [
@@ -16,6 +16,9 @@ const entries = [
 const original = structuredClone(entries)
 const slugs = (query = "", sort = "japanese", cohort = "global") => select(entries, query, sort, cohort).map(entry => entry.slug)
 assert.deepEqual(Object.keys(directorySorts), ["japanese", "rarity", "win_rate", "use_rate"])
+assert.deepEqual(Object.keys(directorySortsShort), Object.keys(directorySorts), "Every sort needs a short button label")
+assert.deepEqual(Object.keys(directorySortsShortEn), Object.keys(directorySorts), "Every sort needs a short English button label")
+for (const label of Object.values(directorySortsShort)) assert.ok(label.length <= 4, `Short sort label too long for the phone picker: ${label}`)
 assert.equal(normalize("ＡＭＢＥＲ"), "amber")
 assert.deepEqual(slugs("あんばー"), ["amber"])
 assert.deepEqual(slugs("ｱﾝﾊﾞｰ"), ["amber"])

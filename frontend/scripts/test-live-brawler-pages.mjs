@@ -80,7 +80,7 @@ try {
   const directoryHtml = await (await request("/brawlers")).text()
   assert.match(directoryHtml, /href="\/brawlers\/future-new-hero"/)
   assert.match(directoryHtml, /FAQPage/)
-  assert.match(directoryHtml, /並びの向き/)
+  assert.match(directoryHtml, /もう一度押すと逆順/)
   assert.match(directoryHtml, /あ→ん/)
   assert.doesNotMatch(directoryHtml, /名前（英語順）|集計件数が多い順/)
   const directoryData = JSON.parse(directoryHtml.match(/id="brawler-page-data" type="application\/json">([^<]+)<\/script>/)[1])

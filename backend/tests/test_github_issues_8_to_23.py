@@ -181,6 +181,8 @@ def test_issue_12_and_13_workflows_and_cleanup_task():
     for wf in ("daily-calc.yml", "weekly-calc.yml", "sync-brawler-catalog.yml"):
         text = (REPO_ROOT / ".github" / "workflows" / wf).read_text(encoding="utf-8")
         assert "timeout-minutes:" in text
+        # GitHub rejects the whole workflow file when an `if:` condition reads secrets.*
+        assert not any(line.strip().startswith("if:") and "secrets." in line for line in text.splitlines()), wf
 
     # cleanup_task: after == 0 with batch_deleted == 0 (another worker finished) succeeds
     db = Mock()

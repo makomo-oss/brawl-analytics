@@ -590,32 +590,33 @@ html.dark {
 .arena-dir-sheet-option.is-active .arena-dir-rarity-count { color: #ffe359; }
 .arena-dir-sheet-option.is-active > .arena-rarity-gem { box-shadow: 0 0 8px var(--gem); outline: none; }
 .arena-dir-sheet-option:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
-/* Sort sheet: one row per subject; tapping the selected row again flips its direction. */
+/* Sort sheet: one row per subject. The arrow pill flips the direction and keeps the sheet
+   open; the rest of the row applies that sort and closes the sheet. */
 .arena-dir-sort-rows { display: grid; gap: 8px; }
 .arena-dir-sort-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 52px; padding: 0 16px; border-radius: 12px; text-align: left;
+  display: flex; align-items: stretch; min-height: 52px; border-radius: 12px; overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(11, 17, 34, 0.9);
+  transition: border-color 0.15s, background-color 0.15s;
 }
 .arena-dir-sort-row.is-active { border-color: rgba(255, 206, 0, 0.6); background: rgba(255, 206, 0, 0.06); }
-.arena-dir-sort-row:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
-.arena-dir-sort-row { -webkit-tap-highlight-color: transparent; transition: border-color 0.15s, background-color 0.15s; }
+.arena-dir-sort-row-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 16px; text-align: left;
+  background: transparent; border: 0; -webkit-tap-highlight-color: transparent;
+}
+.arena-dir-sort-row-main:focus-visible, .arena-dir-sort-row-dir:focus-visible { outline: 2px solid #ffce00; outline-offset: -2px; }
 .arena-dir-sort-row-label { min-width: 0; font-size: 14px; font-weight: 800; color: #e6edf9; white-space: nowrap; }
 .arena-dir-sort-row.is-active .arena-dir-sort-row-label { color: #ffe359; }
 .arena-dir-sort-row-dir {
-  display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px 6px 8px; border-radius: 999px;
-  background: #ffce00; color: #0f1526; font-size: 12px; font-weight: 800; white-space: nowrap;
+  flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 36px; margin: 0 8px 0 4px; padding: 0 12px 0 10px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.05);
+  color: #c8d3ea; font-size: 12px; font-weight: 800; white-space: nowrap; -webkit-tap-highlight-color: transparent;
 }
+.arena-dir-sort-row.is-active .arena-dir-sort-row-dir { background: #ffce00; border-color: #ffce00; color: #0f1526; }
 .arena-dir-sort-row-arrow { width: 16px; height: 16px; stroke-width: 2.75; }
 .arena-dir-sort-btn { display: inline-flex; align-items: center; gap: 3px; }
 .arena-dir-sort-arrow { width: 14px; height: 14px; stroke-width: 2.75; }
 .arena-dir-sheet-hint { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: #8fa0c2; }
-/* The sort sheet stays open while picking, so the list behind updates live; this closes it. */
-.arena-dir-sheet-done {
-  margin-top: 6px; height: 48px; border-radius: 12px; border: 0;
-  background: #ffce00; color: #0f1526; font-size: 15px; font-weight: 900;
-}
-.arena-dir-sheet-done:focus-visible { outline: 2px solid #ffe359; outline-offset: 2px; }
 .arena-tier-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 28px; height: 22px; padding: 0 7px; border-radius: 6px;
@@ -1505,6 +1506,7 @@ body:has(.arena-workspace, .arena-home) [data-slot="select-item"][data-highlight
   .arena-dir-picker:not(.is-set):hover,
   .arena-dir-sheet-option:not(.is-active):hover,
   .arena-dir-sort-row:not(.is-active):hover { border-color: rgba(255, 255, 255, 0.28); }
+  .arena-dir-sort-row:not(.is-active) .arena-dir-sort-row-dir:hover { border-color: rgba(255, 255, 255, 0.36); color: #f8fafc; }
   .arena-workspace [role="tab"]:not([aria-selected="true"]):hover { background: rgba(255, 255, 255, 0.06); color: #f8fafc; }
   .arena-dash-tab:not([aria-selected="true"]):not(.is-active):hover { background: rgba(255, 255, 255, 0.07); color: #f8fafc; }
   .arena-dash-filter-btn:hover { border-color: rgba(255, 255, 255, 0.28); color: #f8fafc; }

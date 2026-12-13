@@ -1,5 +1,25 @@
 [
   {
+    "id": 16000113,
+    "name": "Ruby",
+    "nameJa": "ルビー",
+    "imageUrl": "",
+    "rarity": {
+      "id": 5,
+      "name": "Mythic"
+    }
+  },
+  {
+    "id": 16000112,
+    "name": "Rey",
+    "nameJa": "レイ",
+    "imageUrl": "",
+    "rarity": {
+      "id": 5,
+      "name": "Mythic"
+    }
+  },
+  {
     "id": 16000111,
     "name": "Thunder Frogs",
     "nameJa": "サンダーフロッグ",

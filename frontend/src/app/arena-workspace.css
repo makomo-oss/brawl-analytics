@@ -599,6 +599,7 @@ html.dark {
 }
 .arena-dir-sort-row.is-active { border-color: rgba(255, 206, 0, 0.6); background: rgba(255, 206, 0, 0.06); }
 .arena-dir-sort-row:focus-visible { outline: 2px solid #ffce00; outline-offset: 2px; }
+.arena-dir-sort-row { -webkit-tap-highlight-color: transparent; transition: border-color 0.15s, background-color 0.15s; }
 .arena-dir-sort-row-label { min-width: 0; font-size: 14px; font-weight: 800; color: #e6edf9; white-space: nowrap; }
 .arena-dir-sort-row.is-active .arena-dir-sort-row-label { color: #ffe359; }
 .arena-dir-sort-row-dir {
@@ -608,6 +609,13 @@ html.dark {
 .arena-dir-sort-row-arrow { width: 16px; height: 16px; stroke-width: 2.75; }
 .arena-dir-sort-btn { display: inline-flex; align-items: center; gap: 3px; }
 .arena-dir-sort-arrow { width: 14px; height: 14px; stroke-width: 2.75; }
+.arena-dir-sheet-hint { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: #8fa0c2; }
+/* The sort sheet stays open while picking, so the list behind updates live; this closes it. */
+.arena-dir-sheet-done {
+  margin-top: 6px; height: 48px; border-radius: 12px; border: 0;
+  background: #ffce00; color: #0f1526; font-size: 15px; font-weight: 900;
+}
+.arena-dir-sheet-done:focus-visible { outline: 2px solid #ffe359; outline-offset: 2px; }
 .arena-tier-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 28px; height: 22px; padding: 0 7px; border-radius: 6px;

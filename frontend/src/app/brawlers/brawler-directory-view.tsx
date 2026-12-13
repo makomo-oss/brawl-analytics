@@ -240,7 +240,7 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
             <SheetTitle className="arena-dir-sheet-title">
               {pickerKind === "rarity" ? (isEn ? "Filter by rarity" : "レア度で絞り込む") : (isEn ? "Sort by" : "並び替え")}
             </SheetTitle>
-            <SheetDescription className="sr-only">
+            <SheetDescription className={pickerKind === "sort" ? "arena-dir-sheet-hint" : "sr-only"}>
               {pickerKind === "rarity"
                 ? (isEn ? "Choose a rarity to show only those brawlers." : "選んだレア度のキャラだけを表示します。")
                 : (isEn ? "Tap the selected item again to reverse the order." : "選んでいる項目をもう一度タップすると逆順になります。")}
@@ -283,7 +283,7 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
                     className={`arena-dir-sort-row ${active ? "is-active" : ""}`}
                     aria-pressed={active}
                     aria-label={active ? `${subjects[key]} ${directionLabel}（${flipHint}）` : subjects[key]}
-                    onClick={() => choose(() => pickSort(key))}
+                    onClick={() => pickSort(key)}
                   >
                     <span className="arena-dir-sort-row-label">{subjects[key]}</span>
                     {active && (
@@ -295,6 +295,9 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
                   </button>
                 )
               })}
+              <button type="button" className="arena-dir-sheet-done" onClick={() => setPickerOpen(false)}>
+                {isEn ? "Done" : "完了"}
+              </button>
             </div>
           )}
         </SheetContent>

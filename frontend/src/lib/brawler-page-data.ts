@@ -45,6 +45,14 @@ export interface BrawlerPageData {
   relatedBrawlers?: RelatedBrawler[]
 }
 
+// The API falls back to the English name when it has no Japanese translation yet,
+// so only use its nameJa when it is a real translation.
+function localizedLiveName(live: { name: string; nameJa: string } | undefined, fallback: string): string {
+  const nameJa = live?.nameJa?.trim()
+  if (!live || !nameJa || nameJa.includes("\ufffd") || nameJa.toLowerCase() === live.name.trim().toLowerCase()) return fallback
+  return nameJa
+}
+
 export function brawlerEntries(snapshot: BrawlerSnapshot) {
   const names = [...new Set([...Object.keys(snapshot.overview.global.characters), ...Object.keys(snapshot.overview.gachi.characters)])]
   const entries = names.filter(name => ["global", "gachi"].some(type => {
@@ -62,7 +70,7 @@ export function brawlerEntries(snapshot: BrawlerSnapshot) {
     }
     const tierOf = (type: Cohort) =>
       Object.entries(snapshot.overview[type]?.tiers || {}).find(([, names]) => names.includes(name))?.[0] || "N/A"
-    return { name, slug: brawlerSlug(name), nameJa: live?.nameJa || info.nameJa, imageUrl: live?.imageUrl || info.imageUrl,
+    return { name, slug: brawlerSlug(name), nameJa: localizedLiveName(live, info.nameJa), imageUrl: live?.imageUrl || info.imageUrl,
       rarity: live?.rarity || getBrawlerRarity(canonicalBrawlerName(name)) || null,
       tiers: { global: tierOf("global"), gachi: tierOf("gachi") },
       directoryStats: { global: directoryStats("global"), gachi: directoryStats("gachi") },

@@ -47,7 +47,7 @@ export function brawlersDirectoryFaq(totalCount: number, locale: Locale = "ja"):
       },
       {
         question: "Can I filter by rarity or sort by win rate?",
-        answer: "Yes. Combine rarity filters (Ultra Legendary, Legendary, Mythic, Epic, etc.) with sort options (A–Z, Highest Win Rate, Highest Use Rate, or Rarity) across both All Matches and Ranked (Mythic+).",
+        answer: "Yes. Combine rarity filters (Ultra Legendary, Legendary, Mythic, Epic, etc.) with sort options (name, win rate, use rate, or rarity, each high-to-low or low-to-high) across both All Matches and Ranked (Mythic+).",
         links: [{ href: "/tier", label: "Live Tier List" }],
       },
       {
@@ -66,7 +66,7 @@ export function brawlersDirectoryFaq(totalCount: number, locale: Locale = "ja"):
     },
     {
       question: "レア度別や勝率順でキャラを比較できますか？",
-      answer: "はい。レア度フィルター（ウルトラレジェンド・レジェンド・ウルトラレア等）と並び替え（五十音順・勝率が高い順・使用率が高い順・レア度順）を組み合わせて、全体またはガチバトル（エリート以上）の成績を比較できます。",
+      answer: "はい。レア度フィルター（ウルトラレジェンド・レジェンド・ウルトラレア等）と並び替え（名前・勝率・使用率・レア度。それぞれ高い順と低い順を切り替え可）を組み合わせて、全体またはガチバトル（エリート以上）の成績を比較できます。",
       links: [{ href: "/tier", label: "最強キャラランキング（Tier表）" }],
     },
     {

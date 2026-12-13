@@ -5,7 +5,7 @@ import Link from "@/components/document-link"
 import Image from "next/image"
 import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Search, Users, X } from "lucide-react"
 import type { brawlerEntries, Cohort } from "@/lib/brawler-page-data"
-import { brawlerRarityLabel, filterAndSortBrawlers, getDirectorySorts, getDirectorySortsShort, type DirectorySort } from "@/lib/brawler-directory"
+import { brawlerRarityLabel, defaultSortDirection, filterAndSortBrawlers, getDirectorySorts, getDirectorySortSubjects, sortDirectionLabel, type DirectorySort, type SortDirection } from "@/lib/brawler-directory"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { FaqSection } from "@/components/faq-section"
 import { brawlersDirectoryFaq } from "@/lib/faq"
@@ -23,14 +23,23 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
   const isEn = locale === "en"
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<DirectorySort>("japanese")
+  const [direction, setDirection] = useState<SortDirection>(defaultSortDirection.japanese)
   const [cohort, setCohort] = useState<Cohort>("global")
   const [rarityFilter, setRarityFilter] = useState<number | "all">("all")
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerKind, setPickerKind] = useState<"rarity" | "sort">("rarity")
 
   const sorts = getDirectorySorts(locale)
-  const shortSorts = getDirectorySortsShort(locale)
+  const subjects = getDirectorySortSubjects(locale)
   const sortKeys = Object.keys(sorts) as DirectorySort[]
+  // The sort's natural direction comes first: あ→ん for names, 高い順 for numbers.
+  const directionsFor = (key: DirectorySort): SortDirection[] =>
+    defaultSortDirection[key] === "asc" ? ["asc", "desc"] : ["desc", "asc"]
+  const pickSort = (key: DirectorySort, next: SortDirection = defaultSortDirection[key]) => {
+    setSort(key)
+    setDirection(next)
+  }
+  const directionLabel = sortDirectionLabel(sort, direction, locale)
   const rarityOptions = Array.from(
     entries.reduce((map, entry) => {
       const id = entry.rarity?.id
@@ -54,7 +63,7 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
     setPickerOpen(false)
   }
 
-  const sortedAndSearched = filterAndSortBrawlers(entries, query, sort, cohort, locale)
+  const sortedAndSearched = filterAndSortBrawlers(entries, query, sort, cohort, locale, direction)
   const visible = rarityFilter === "all"
     ? sortedAndSearched
     : sortedAndSearched.filter((entry) => entry.rarity?.id === rarityFilter)
@@ -131,12 +140,24 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
                 <button
                   key={key}
                   type="button"
-                  title={sorts[key]}
                   className={`arena-tier-seg-btn ${sort === key ? "is-active" : ""}`}
                   aria-pressed={sort === key}
-                  onClick={() => setSort(key)}
+                  onClick={() => pickSort(key)}
                 >
-                  {shortSorts[key]}
+                  {subjects[key]}
+                </button>
+              ))}
+            </div>
+            <div className="arena-tier-seg-group arena-dir-direction-seg" role="group" aria-label={isEn ? "Sort direction" : "並びの向き"}>
+              {directionsFor(sort).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={`arena-tier-seg-btn ${direction === option ? "is-active" : ""}`}
+                  aria-pressed={direction === option}
+                  onClick={() => setDirection(option)}
+                >
+                  {sortDirectionLabel(sort, option, locale)}
                 </button>
               ))}
             </div>
@@ -162,11 +183,14 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
               </button>
             )}
           </div>
-          <div className="arena-dir-picker">
+          <div className="arena-dir-picker is-sort">
             <button type="button" className="arena-dir-picker-main" aria-haspopup="dialog" onClick={() => openPicker("sort")}>
               <ArrowUpDown aria-hidden="true" className="arena-dir-picker-icon" />
-              <span className="arena-dir-picker-key">{isEn ? "Sort" : "並び"}</span>
-              <span className="arena-dir-picker-value">{shortSorts[sort]}</span>
+              <span className="arena-dir-picker-key">{isEn ? "Sort:" : "並び："}</span>
+              <span className="arena-dir-picker-value">
+                {subjects[sort]}
+                <span className="arena-dir-picker-dir">{directionLabel}</span>
+              </span>
               <ChevronDown aria-hidden="true" className="arena-dir-picker-end" />
             </button>
           </div>
@@ -218,7 +242,7 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
             <SheetDescription className="sr-only">
               {pickerKind === "rarity"
                 ? (isEn ? "Choose a rarity to show only those brawlers." : "選んだレア度のキャラだけを表示します。")
-                : (isEn ? "Choose the order of the brawler list." : "キャラ一覧の並び順を選びます。")}
+                : (isEn ? "Choose what to sort by and which way." : "並べる項目と向きを選びます。")}
             </SheetDescription>
           </SheetHeader>
           {pickerKind === "rarity" ? (
@@ -248,18 +272,29 @@ export default function BrawlerDirectoryView({ entries }: { entries: ReturnType<
               ))}
             </div>
           ) : (
-            <div className="arena-dir-sheet-options is-list" role="group" aria-label={isEn ? "Sort by" : "並び替え"}>
+            <div className="arena-dir-sort-rows">
               {sortKeys.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`arena-dir-sheet-option is-wide ${sort === key ? "is-active" : ""}`}
-                  aria-pressed={sort === key}
-                  onClick={() => choose(() => setSort(key))}
-                >
-                  <span className="arena-dir-sheet-option-label">{sorts[key]}</span>
-                  {sort === key && <Check aria-hidden="true" className="w-4 h-4 ml-auto" />}
-                </button>
+                <div key={key} className={`arena-dir-sort-row ${sort === key ? "is-active" : ""}`} role="group" aria-label={subjects[key]}>
+                  <span className="arena-dir-sort-row-label" aria-hidden="true">
+                    {subjects[key]}
+                    {sort === key && <Check className="w-4 h-4" />}
+                  </span>
+                  {directionsFor(key).map((option) => {
+                    const active = sort === key && direction === option
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        className={`arena-dir-sort-dir ${active ? "is-active" : ""}`}
+                        aria-pressed={active}
+                        aria-label={`${subjects[key]} ${sortDirectionLabel(key, option, locale)}`}
+                        onClick={() => choose(() => pickSort(key, option))}
+                      >
+                        {sortDirectionLabel(key, option, locale)}
+                      </button>
+                    )
+                  })}
+                </div>
               ))}
             </div>
           )}

@@ -3,7 +3,7 @@ import { build } from "esbuild"
 import { readFile } from "node:fs/promises"
 
 const output = await build({ stdin: { contents: 'export * from "./src/lib/brawler-directory"; export { brawlerEntries } from "./src/lib/brawler-page-data"', resolveDir: process.cwd() }, bundle: true, format: "esm", platform: "node", write: false })
-const { filterAndSortBrawlers: select, normalizeBrawlerSearch: normalize, brawlerEntries, directorySorts, directorySortsShort, directorySortsShortEn, brawlerRarityLabel } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
+const { filterAndSortBrawlers: select, normalizeBrawlerSearch: normalize, brawlerEntries, directorySorts, directorySortsShort, directorySortsShortEn, brawlerRarityLabel, defaultSortDirection, sortDirectionLabel } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].contents).toString("base64")}`)
 const stats = (win_rate, use_rate, total_matches, sample_sufficient = true) => ({ win_rate, use_rate, total_matches, sample_sufficient })
 const entry = (slug, name, nameJa, global, gachi, rarity = null) => ({ slug, name, nameJa, imageUrl: "", rarity, directoryStats: { global, gachi } })
 const entries = [
@@ -14,7 +14,7 @@ const entries = [
   entry("new-hero", "NEW HERO", "新キャラ", stats(60, 4, 2000), stats(50, 1, 500)),
 ]
 const original = structuredClone(entries)
-const slugs = (query = "", sort = "japanese", cohort = "global") => select(entries, query, sort, cohort).map(entry => entry.slug)
+const slugs = (query = "", sort = "japanese", cohort = "global", direction) => select(entries, query, sort, cohort, "ja", direction).map(entry => entry.slug)
 assert.deepEqual(Object.keys(directorySorts), ["japanese", "rarity", "win_rate", "use_rate"])
 assert.deepEqual(Object.keys(directorySortsShort), Object.keys(directorySorts), "Every sort needs a short button label")
 assert.deepEqual(Object.keys(directorySortsShortEn), Object.keys(directorySorts), "Every sort needs a short English button label")
@@ -33,6 +33,17 @@ assert.deepEqual(slugs("", "win_rate", "gachi"), ["larry-lawrie", "amber", "mr-p
 assert.deepEqual(slugs("", "use_rate"), ["mr-p", "new-hero", "amber", "8-bit", "larry-lawrie"])
 assert.deepEqual(slugs("", "rarity"), ["amber", "mr-p", "larry-lawrie", "8-bit", "new-hero"])
 assert.deepEqual(slugs("", "rarity", "gachi"), slugs("", "rarity"))
+// Each sort can run both ways; "no data", "low sample" and unknown rarity stay at the end either way.
+assert.deepEqual(Object.keys(defaultSortDirection), Object.keys(directorySorts), "Every sort needs a default direction")
+assert.deepEqual(slugs("", "win_rate", "global", "desc"), slugs("", "win_rate"))
+assert.deepEqual(slugs("", "win_rate", "global", "asc"), ["amber", "mr-p", "new-hero", "8-bit", "larry-lawrie"])
+assert.deepEqual(slugs("", "use_rate", "global", "asc"), ["8-bit", "amber", "mr-p", "new-hero", "larry-lawrie"])
+assert.deepEqual(slugs("", "rarity", "global", "asc"), ["8-bit", "larry-lawrie", "mr-p", "amber", "new-hero"])
+assert.deepEqual(slugs("", "japanese", "global", "desc"), [...slugs("", "japanese")].reverse())
+assert.equal(sortDirectionLabel("win_rate", "desc"), "高い順")
+assert.equal(sortDirectionLabel("win_rate", "asc"), "低い順")
+assert.equal(sortDirectionLabel("japanese", "desc"), "ん→あ")
+assert.equal(sortDirectionLabel("use_rate", "asc", "en"), "Low→High")
 assert.equal(brawlerRarityLabel(entries[0]), "レジェンドレア")
 assert.equal(brawlerRarityLabel(entries[4]), "レア度不明")
 const rarityFixture = [7, 2, 1, 6, 5, 4, 3].map(id => entry(`rarity-${id}`, `Rarity ${id}`, `キャラ${id}`, null, null, {id, name:`Rarity ${id}`}))

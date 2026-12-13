@@ -22,6 +22,14 @@ for (const name of ["thunder frogs", "Thunder Frogs", "THUNDER FROGS"]) {
   assert.deepEqual(getBrawlerRarity(name), { id: 6, name: "Legendary" })
 }
 
+for (const [name, ja] of [["Rey", "レイ"], ["ruby", "ルビー"], ["RUBY", "ルビー"]]) {
+  const info = getBrawlerInfo(name)
+  assert.equal(info.nameJa, ja)
+  assert.equal(info.nameEn, name.charAt(0).toUpperCase() + name.slice(1).toLowerCase())
+  assert.equal(getBrawlerInfo(name, "en").name, info.nameEn)
+  assert.deepEqual(getBrawlerRarity(name), { id: 5, name: "Mythic" })
+}
+
 const addedModes = [
   "bombHeist",
   "deathmatch",

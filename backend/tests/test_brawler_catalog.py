@@ -115,6 +115,21 @@ def test_bundled_catalog_includes_thunder_frogs():
     assert entry["rarity"] == {"id": 6, "name": "Legendary"}
 
 
+
+def test_bundled_catalog_includes_rey_and_ruby_japanese_names():
+    by_id = {row["id"]: row for row in catalog._catalog}
+    assert by_id[16000112]["name"] == "Rey" and by_id[16000112]["nameJa"] == "レイ"
+    assert by_id[16000113]["name"] == "Ruby" and by_id[16000113]["nameJa"] == "ルビー"
+
+
+def test_bundled_catalog_has_japanese_name_for_every_brawler():
+    # R-T keeps its Latin name in the Japanese game as well.
+    latin_in_japanese = {"R-T"}
+    missing = [row["name"] for row in catalog._catalog
+               if row["name"] not in latin_in_japanese
+               and (not row.get("nameJa") or row["nameJa"].strip().casefold() == row["name"].strip().casefold())]
+    assert missing == []
+
 def test_official_brawlers_include_unreleased_and_brawlapi_missing_entries():
     rows = catalog.localized_rows(
         {"list": [

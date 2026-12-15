@@ -2,7 +2,7 @@ import { brawlerEntries, brawlerPage, type BrawlerSnapshot, type CharacterStats 
 import { isTierListData } from "@/lib/tier-data"
 import { SITE_URL } from "@/lib/seo"
 import { renderPage, renderNotFound, escapeHtml, runtimeVersion } from "./server"
-import { conditionPage, conditionIndex, MODE_SLUGS, mapSlug, type ConditionEntry, type ConditionIndex } from "@/lib/condition-pages"
+import { conditionPage, conditionIndex, conditionPath, MODE_SLUGS, mapSlug, type ConditionEntry, type ConditionIndex } from "@/lib/condition-pages"
 import { translateMap, translateMode } from "@/lib/translations"
 import type { OverviewPage, RuntimePage } from "./app"
 import { dataResponse } from "./public-data"
@@ -44,6 +44,7 @@ function textBody(path: string, index: BrawlerSnapshot, conditions: ConditionInd
 const FRESH_SECONDS = 300
 const STALE_SECONDS = 86400
 const MAP_CATEGORIES_TTL_MS = 30_000
+const API_RETRY_DELAYS_MS = [300, 900] as const
 const PAGES_APEX_HOST = "brawl-analytics.pages.dev"
 const PAGES_PREVIEW_SUFFIX = `.${PAGES_APEX_HOST}`
 const LEGACY_REDIRECTS: Record<string, string> = {
@@ -99,18 +100,21 @@ function validateSnapshot(value: unknown): asserts value is BrawlerSnapshot {
 async function api(env: Env, path: string, signal = AbortSignal.timeout(45_000)) {
   const base = new URL(env.NEXT_PUBLIC_API_URL)
   if (base.protocol !== "https:" && base.hostname !== "127.0.0.1") throw new Error("Invalid statistics origin")
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const maxAttempts = API_RETRY_DELAYS_MS.length + 1
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       const response = await fetch(new URL(path, base), { signal })
-      if (attempt === 0 && (response.status >= 500 || response.status === 429)) {
+      if (attempt < API_RETRY_DELAYS_MS.length && (response.status >= 500 || response.status === 429)) {
         await response.body?.cancel()
-        await new Promise(resolve => setTimeout(resolve, 250))
+        if (signal.aborted) throw new Error("Statistics fetch aborted")
+        await new Promise(resolve => setTimeout(resolve, API_RETRY_DELAYS_MS[attempt]))
         continue
       }
       return await readJson(response)
     } catch (error) {
-      if (attempt === 1 || signal.aborted || (error instanceof ApiHttpError && error.status === 404)) throw error
-      await new Promise(resolve => setTimeout(resolve, 250))
+      const nonRetryableHttp = error instanceof ApiHttpError && error.status < 500 && error.status !== 429
+      if (attempt >= API_RETRY_DELAYS_MS.length || signal.aborted || nonRetryableHttp) throw error
+      await new Promise(resolve => setTimeout(resolve, API_RETRY_DELAYS_MS[attempt]))
     }
   }
   throw new Error("Statistics fetch failed")
@@ -182,6 +186,25 @@ async function buildConditionManifest(env: Parameters<PagesFunction<Env>>[0]["en
   const value = await readJson(await env.ASSETS.fetch(new Request(`${origin}/__condition-snapshots/index.json`))) as ConditionIndex
   if (!Array.isArray(value.modes) || !Array.isArray(value.maps) || [...value.modes, ...value.maps].some(entry => !/^\/(?:modes|maps)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.path) || !entry.ids || !Array.isArray(entry.modeIds))) throw new Error("Invalid condition directory")
   return value
+}
+
+async function eligibleMapLinkChecker(
+  env: Parameters<PagesFunction<Env>>[0]["env"],
+  origin: string,
+): Promise<((id: string) => boolean) | undefined> {
+  try {
+    const cache = await caches.open("brawler-pages")
+    const stored = await cache.match(new Request(`${origin}/__condition-index/${runtimeVersion}`))
+    const directory = stored ? await readJson(stored) as ConditionIndex : await buildConditionManifest(env, origin)
+    if (!Array.isArray(directory?.maps)) return undefined
+    const eligibleMapPaths = new Set(directory.maps.map(entry => entry.path))
+    return (id: string) => {
+      const path = conditionPath("maps", id)
+      return Boolean(path && eligibleMapPaths.has(path))
+    }
+  } catch {
+    return undefined
+  }
 }
 
 async function conditionManifest(
@@ -277,18 +300,25 @@ async function cachedMapCategories(
   const existing = inFlightMapCategories.get(flightKey)
   if (existing) return await existing
   const task = (async () => {
-    const categories = await Promise.all((["global", "gachi"] as const).map(async type => {
-      const data = await api(env, `/meta/categories?type=${type}`, signal) as { mode_to_maps: Record<string, string[]> }
-      if (!data?.mode_to_maps || Object.values(data.mode_to_maps).some(maps => !Array.isArray(maps) || maps.some(id => typeof id !== "string"))) throw new Error("Invalid map categories")
-      return { type, maps: Object.entries(data.mode_to_maps).filter(([mode]) => MODE_SLUGS[mode]).flatMap(([mode, maps]) => maps.map(id => ({ mode, id }))) }
-    }))
-    await cache.put(
-      cacheKey,
-      Response.json(categories, {
-        headers: { "Cache-Control": "public, max-age=30", "X-Brawler-Generated": String(Date.now()) },
-      }),
-    ).catch(() => {})
-    return categories
+    try {
+      const categories = await Promise.all((["global", "gachi"] as const).map(async type => {
+        const data = await api(env, `/meta/categories?type=${type}`, signal) as { mode_to_maps: Record<string, string[]> }
+        if (!data?.mode_to_maps || Object.values(data.mode_to_maps).some(maps => !Array.isArray(maps) || maps.some(id => typeof id !== "string"))) throw new Error("Invalid map categories")
+        return { type, maps: Object.entries(data.mode_to_maps).filter(([mode]) => MODE_SLUGS[mode]).flatMap(([mode, maps]) => maps.map(id => ({ mode, id }))) }
+      }))
+      await cache.put(
+        cacheKey,
+        Response.json(categories, {
+          headers: { "Cache-Control": `public, max-age=${STALE_SECONDS}`, "X-Brawler-Generated": String(Date.now()) },
+        }),
+      ).catch(() => {})
+      return categories
+    } catch (error) {
+      if (cached && Date.now() - Number(cached.headers.get("X-Brawler-Generated")) < STALE_SECONDS * 1000) {
+        return await readJson(cached) as { type: "global" | "gachi"; maps: { mode: string; id: string }[] }[]
+      }
+      throw error
+    }
   })()
   inFlightMapCategories.set(flightKey, task)
   try {
@@ -407,6 +437,7 @@ async function handleRoute(
             Location: `${url.origin}${targetPath}${nextSearch}`,
             "Set-Cookie": `${LOCALE_COOKIE}=${setLang}; Path=/; Max-Age=31536000; SameSite=Lax${secureAttr}`,
             "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, follow",
             Vary: "Accept-Language, Cookie",
           },
         })
@@ -589,7 +620,8 @@ async function handleRoute(
           }
           validateSnapshot(snapshot)
           snapshot.catalog = index.catalog
-          const data = brawlerPage(snapshot, entry.slug)
+          const isLinkableMap = await eligibleMapLinkChecker(env, url.origin)
+          const data = brawlerPage(snapshot, entry.slug, isLinkableMap)
           if (!data) return notFoundResponse()
           body = renderPage({ kind: "detail", path, locale, data })
         }
@@ -631,7 +663,8 @@ async function handleRoute(
           const assetName = basePath.startsWith("/brawlers/") ? basePath.slice("/brawlers/".length) : "index"
           const snapshot = await readJson(await env.ASSETS.fetch(new Request(`${url.origin}/__brawler-snapshots/${assetName}.json`)))
           validateSnapshot(snapshot)
-          const data = basePath.startsWith("/brawlers/") ? brawlerPage(snapshot, assetName) : null
+          const isLinkableMap = basePath.startsWith("/brawlers/") ? await eligibleMapLinkChecker(env, url.origin) : undefined
+          const data = basePath.startsWith("/brawlers/") ? brawlerPage(snapshot, assetName, isLinkableMap) : null
           const body = isTextAsset ? textBody(path, snapshot, await buildConditionManifest(env, url.origin)) : basePath === "/brawlers" ? renderPage({ kind: "directory", path, locale, entries: brawlerEntries(snapshot) }) : data ? renderPage({ kind: "detail", path, locale, data }) : null
           if (body) cached = new Response(body, { headers: {
             "Content-Type": contentType(path), ...extraHeaders(path),

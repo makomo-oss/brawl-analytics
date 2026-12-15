@@ -44,15 +44,20 @@ const compact = name => ({ ...snapshot,
 await writeFile(resolve(snapshotDir, "index.json"), JSON.stringify(compact()))
 const dataModule = await build({ entryPoints: ["src/lib/brawler-page-data.ts"], bundle: true, format: "esm", platform: "node", write: false })
 const { brawlerEntries, brawlerPage } = await import(`data:text/javascript;base64,${Buffer.from(dataModule.outputFiles[0].contents).toString("base64")}`)
+const conditionModule = await build({ entryPoints: ["src/lib/condition-pages.ts"], bundle: true, format: "esm", platform: "node", write: false })
+const { conditionIndex, conditionPage, conditionPath } = await import(`data:text/javascript;base64,${Buffer.from(conditionModule.outputFiles[0].contents).toString("base64")}`)
+const conditionDirectory = conditionIndex(snapshot)
+const eligibleMapPaths = new Set(conditionDirectory.maps.map(entry => entry.path))
+const isLinkableMap = id => {
+  const path = conditionPath("maps", id)
+  return Boolean(path && eligibleMapPaths.has(path))
+}
 const directories = [{ kind: "directory", path: "/brawlers", entries: brawlerEntries(snapshot) }]
 await writeData(directories[0])
 for (const { name, slug } of brawlerEntries(snapshot)) {
   await writeFile(resolve(snapshotDir, `${slug}.json`), JSON.stringify(compact(name)))
-  await writeData({ kind: "detail", path: `/brawlers/${slug}`, data: brawlerPage(snapshot, slug) })
+  await writeData({ kind: "detail", path: `/brawlers/${slug}`, data: brawlerPage(snapshot, slug, isLinkableMap) })
 }
-const conditionModule = await build({ entryPoints: ["src/lib/condition-pages.ts"], bundle: true, format: "esm", platform: "node", write: false })
-const { conditionIndex, conditionPage } = await import(`data:text/javascript;base64,${Buffer.from(conditionModule.outputFiles[0].contents).toString("base64")}`)
-const conditionDirectory = conditionIndex(snapshot)
 const conditionDir = resolve(root, "out/__condition-snapshots")
 await mkdir(conditionDir, { recursive: true })
 await writeFile(resolve(conditionDir, "index.json"), JSON.stringify(conditionDirectory))
@@ -112,7 +117,7 @@ async function writeDocument(page) {
   await writeSingleDocument({ ...page, path: enPath, locale: "en" })
 }
 for (const page of directories) await writeDocument(page)
-for (const { slug } of brawlerEntries(snapshot)) await writeDocument({ kind: "detail", path: `/brawlers/${slug}`, data: brawlerPage(snapshot, slug) })
+for (const { slug } of brawlerEntries(snapshot)) await writeDocument({ kind: "detail", path: `/brawlers/${slug}`, data: brawlerPage(snapshot, slug, isLinkableMap) })
 for (const category of ["modes", "maps"]) for (const entry of conditionDirectory[category]) await writeDocument({ kind: "condition", path: entry.path, data: conditionPage(snapshot, entry, conditionDirectory) })
 for (const kind of ["home", "tier"]) await writeDocument(JSON.parse(await readFile(resolve(overviewDir, `${kind}.json`), "utf8")))
 const guidesModule = await build({ entryPoints: ["src/lib/guides.ts"], bundle: true, format: "esm", platform: "node", write: false })

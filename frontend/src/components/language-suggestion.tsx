@@ -48,6 +48,7 @@ export function LanguageSuggestion() {
         <a
           href={switchLocaleHref(pathname, target)}
           hrefLang={target}
+          rel="nofollow"
           data-document-navigation="true"
           data-locale-switch="true"
           className="rounded-lg bg-primary/20 px-3 py-1 font-bold hover:bg-primary/30"

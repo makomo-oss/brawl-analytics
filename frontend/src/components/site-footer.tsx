@@ -25,6 +25,7 @@ export function SiteFooter() {
           href={switchLocaleHref(pathname, targetLocale)}
           hrefLang={targetLocale}
           lang={targetLocale}
+          rel="nofollow"
           data-document-navigation="true"
           data-locale-switch="true"
           className="inline-flex items-center min-h-10 sm:min-h-0 py-1 text-muted-foreground hover:text-primary"

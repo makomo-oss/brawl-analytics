@@ -24,7 +24,7 @@ export interface BrawlerSnapshot {
   mapModes?: Record<Cohort, Record<string, string[]>>
   contextUpdatedAt?: Record<Cohort, Record<"modes" | "maps", Record<string, string | null>>>
 }
-export interface ConditionRow extends CharacterStats { id: string; label: string; modeIds?: string[] }
+export interface ConditionRow extends CharacterStats { id: string; label: string; modeIds?: string[]; linkable?: boolean }
 export interface PairRow { name: string; slug: string; nameJa: string; imageUrl: string; win_rate: number; matches: number; lift?: number }
 export interface CohortData {
   stats: CharacterStats | null; tier: string; updatedAt: string | null; updatedLabel: string; windowDays: number
@@ -80,7 +80,11 @@ export function brawlerEntries(snapshot: BrawlerSnapshot) {
   return entries.sort((a, b) => a.slug.localeCompare(b.slug))
 }
 
-export function brawlerPage(snapshot: BrawlerSnapshot, slug: string): BrawlerPageData | null {
+export function brawlerPage(
+  snapshot: BrawlerSnapshot,
+  slug: string,
+  isLinkableMap?: (id: string) => boolean,
+): BrawlerPageData | null {
   const entries = brawlerEntries(snapshot)
   const entry = entries.find(entry => entry.slug === slug)
   if (!entry) return null
@@ -103,7 +107,10 @@ export function brawlerPage(snapshot: BrawlerSnapshot, slug: string): BrawlerPag
     const conditions = (kind: "modes" | "maps") => Object.entries(snapshot.contexts[type][kind]).flatMap(([id, characters]) => {
       const stats = characters[entry!.name]
       return stats?.total_matches > 0 ? [{ ...stats, id, label: kind === "modes" ? translateMode(id) : translateMap(id),
-        ...(kind === "maps" ? { modeIds: snapshot.mapModes?.[type]?.[id] || [] } : {}),
+        ...(kind === "maps" ? {
+          modeIds: snapshot.mapModes?.[type]?.[id] || [],
+          ...(isLinkableMap ? { linkable: isLinkableMap(id) } : {}),
+        } : {}),
       }] : []
     })
     return {

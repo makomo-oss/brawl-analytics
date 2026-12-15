@@ -9,6 +9,12 @@ Disallow: /__companion-snapshots/
 Disallow: /__condition-snapshots/
 Disallow: /__overview-snapshots/
 Disallow: /__rendered-pages/
+Disallow: /*?set_lang=
+Disallow: /*&set_lang=
+Disallow: /companion?*
+Disallow: /en/companion?*
+Disallow: /player?*
+Disallow: /en/player?*
 
 # AI crawlers are listed explicitly. A crawler follows only its most specific
 # group, so the internal Disallow lines are repeated here.
@@ -35,5 +41,11 @@ Disallow: /__companion-snapshots/
 Disallow: /__condition-snapshots/
 Disallow: /__overview-snapshots/
 Disallow: /__rendered-pages/
+Disallow: /*?set_lang=
+Disallow: /*&set_lang=
+Disallow: /companion?*
+Disallow: /en/companion?*
+Disallow: /player?*
+Disallow: /en/player?*
 
 Sitemap: https://brawl-lab.sozai-hub.com/sitemap.xml

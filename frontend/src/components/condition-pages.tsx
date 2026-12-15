@@ -293,7 +293,7 @@ export function ConditionDetailView({ data }: { data: ConditionPageData }) {
         {data.entry.kind === "maps" && <ModeIcons entry={data.entry} locale={locale} />}
         {gachiMode && (
           <div className="pt-1">
-            <Link href={companionHref} className="inline-flex items-center gap-1.5 min-h-10 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs sm:text-sm font-bold text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-400/60 transition-colors">
+            <Link href={companionHref} rel={companionHref.includes("?") ? "nofollow" : undefined} className="inline-flex items-center gap-1.5 min-h-10 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs sm:text-sm font-bold text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-400/60 transition-colors">
               <span>
                 {isEn
                   ? (data.entry.kind === "maps" ? "Open Draft Assistant for This Map" : "Open Ranked Draft Assistant")

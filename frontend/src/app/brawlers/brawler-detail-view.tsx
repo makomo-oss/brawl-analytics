@@ -108,7 +108,7 @@ function ConditionTable({
           {rows.map(row => {
             const barWidth = `${Math.max(0, Math.min(100, row.win_rate)).toFixed(1)}%`
             const linkHref =
-              isMode || row.modeIds?.some(mode => MODE_SLUGS[mode])
+              isMode || (row.linkable !== false && row.modeIds?.some(mode => MODE_SLUGS[mode]))
                 ? conditionPath(isMode ? "modes" : "maps", row.id)
                 : null
             const rowLabel = isEn ? (isMode ? translateMode(row.id, "en") : translateMap(row.id, "en")) : row.label

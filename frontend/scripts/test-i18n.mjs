@@ -124,7 +124,7 @@ try {
     assert(html.includes(`rel="alternate" hreflang="ja" href="${SITE_URL}${jaPath}"`), `${enPath} must link hreflang="ja"`)
     assert(html.includes(`rel="alternate" hreflang="en" href="${SITE_URL}${enPath}"`), `${enPath} must link hreflang="en"`)
     assert(html.includes(`rel="alternate" hreflang="x-default" href="${SITE_URL}${enPath}"`), `${enPath} must link hreflang="x-default"`)
-    assert(html.includes('data-locale-switch="true"') && html.includes(">日本語</a>"), `${enPath} must include footer Japanese switch link`)
+    assert(html.includes('rel="nofollow"') && html.includes('data-locale-switch="true"') && html.includes(">日本語</a>"), `${enPath} must include nofollow footer Japanese switch link`)
 
     const leaks = findJapaneseSnippets(html)
     assert.equal(leaks.length, 0, `Japanese text leaked on ${enPath}: ${JSON.stringify(leaks)}`)
@@ -140,7 +140,7 @@ try {
     assert(html.includes(`rel="alternate" hreflang="ja" href="${SITE_URL}${jaPath}"`), `${jaPath} must link hreflang="ja"`)
     assert(html.includes(`rel="alternate" hreflang="en" href="${SITE_URL}${enPath}"`), `${jaPath} must link hreflang="en"`)
     assert(html.includes(`rel="alternate" hreflang="x-default" href="${SITE_URL}${enPath}"`), `${jaPath} must link hreflang="x-default"`)
-    assert(html.includes('data-locale-switch="true"') && html.includes(">English</a>"), `${jaPath} must include footer English switch link`)
+    assert(html.includes('rel="nofollow"') && html.includes('data-locale-switch="true"') && html.includes(">English</a>"), `${jaPath} must include nofollow footer English switch link`)
   }
 
   // 3. Japanese URLs are never redirected on a guessed language or country
@@ -182,12 +182,14 @@ try {
     const res = await req("/en/tier?set_lang=ja", { "User-Agent": humanUA, "Accept-Language": "en-US" })
     assert.equal(res.status, 302, "?set_lang=ja should 302 redirect")
     assert.equal(res.headers.get("Location"), "https://example.com/tier")
+    assert.equal(res.headers.get("X-Robots-Tag"), "noindex, follow", "?set_lang=ja redirect must carry X-Robots-Tag: noindex, follow")
     assert((res.headers.get("Set-Cookie") || "").includes("brawl_lab_locale=ja"), "Must set brawl_lab_locale=ja cookie")
   }
   {
     const res = await req("/tier?set_lang=en", { "User-Agent": humanUA, "Accept-Language": "ja" })
     assert.equal(res.status, 302, "?set_lang=en should 302 redirect")
     assert.equal(res.headers.get("Location"), "https://example.com/en/tier")
+    assert.equal(res.headers.get("X-Robots-Tag"), "noindex, follow", "?set_lang=en redirect must carry X-Robots-Tag: noindex, follow")
     assert((res.headers.get("Set-Cookie") || "").includes("brawl_lab_locale=en"), "Must set brawl_lab_locale=en cookie")
   }
   {
@@ -213,7 +215,18 @@ try {
     assert(xml.includes('hreflang="x-default"'), "sitemap must include x-default hreflang")
   }
 
-    console.log("PASS: i18n verification (16 EN routes, 0 Japanese leaks, bidirectional hreflang, no guessed-language redirect, cookie override, dual-locale sitemap)")
+  // 7. Verify robots.txt blocks query crawl traps in both wildcard and AI crawler groups
+  {
+    const robots = await readFile("public/robots.txt", "utf8")
+    for (const rule of ["Disallow: /*?set_lang=", "Disallow: /*&set_lang=", "Disallow: /companion?*", "Disallow: /en/companion?*", "Disallow: /player?*", "Disallow: /en/player?*"]) {
+      const count = robots.split(rule).length - 1
+      assert.equal(count, 2, `robots.txt must include ${rule} in both User-agent: * and AI crawler groups`)
+    }
+    assert(!robots.includes("Disallow: /companion\n") && !robots.includes("Disallow: /companion\r\n"), "robots.txt must not block clean /companion")
+    assert(!robots.includes("Disallow: /player\n") && !robots.includes("Disallow: /player\r\n"), "robots.txt must not block clean /player")
+  }
+
+    console.log("PASS: i18n verification (16 EN routes, 0 Japanese leaks, bidirectional hreflang, no guessed-language redirect, cookie override, dual-locale sitemap, crawl-budget hygiene)")
 } finally {
   globalThis.fetch = original.fetch
   globalThis.caches = original.caches

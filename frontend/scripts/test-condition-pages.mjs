@@ -36,7 +36,7 @@ const { default: worker } = await import(`data:text/javascript;base64,${Buffer.f
 const original = { fetch: globalThis.fetch, caches: globalThis.caches, now: Date.now }
 let fetchCount = 0
 let now = 1_800_000_000_000, held = null, sufficient = true, offline = false
-let inventoryOffline = false
+let inventoryOffline = false, transientFailures = 0
 const requestedPaths = []
 Date.now = () => now
 const cache = new Map(), pending = []
@@ -54,6 +54,7 @@ globalThis.fetch = async input => {
   fetchCount++
   if (held) await held
   if (offline) return new Response("offline", { status: 503 })
+  if (transientFailures > 0) { transientFailures--; return new Response("transient 503", { status: 503 }) }
   const url = new URL(input), type = url.searchParams.get("type") || "global"
   requestedPaths.push(url.pathname)
   if (url.pathname === "/meta/brawlers") return Response.json({ brawlers: snapshot.catalog })
@@ -88,6 +89,7 @@ try {
   assert.match(html, /CollectionPage/); assert.match(html, /ItemList/); assert.match(html, /FAQPage/)
   assert.match(html, /おすすめ最強キャラ TOP/)
   assert.match(html, /BAN・ピック提案を使う/)
+  assert.match(html, /<a href="\/companion\?mode=brawlBall"[^>]*rel="nofollow"/)
   assert.match(html, /rel="canonical" href="https:\/\/brawl-lab.sozai-hub.com\/modes\/brawl-ball"/)
   assert.doesNotMatch(html, /self\.__next_f/)
   release(); held = null; await drain()
@@ -142,6 +144,28 @@ try {
   const future = await request("/maps/future-arena")
   assert.equal(future.status, 200)
   assert.match(await future.text(), /name="robots" content="noindex, follow"/)
+  // Cold uncached map page must survive 2 consecutive transient 503s via retry
+  // and fall back to stale cached map categories when /meta/categories is offline.
+  cache.delete("https://example.com/en/maps/low-sample-arena")
+  transientFailures = 2
+  const recoveredEnLowSample = await request("/en/maps/low-sample-arena")
+  assert.equal(recoveredEnLowSample.status, 200, "Uncached map page must survive 2 consecutive transient 503s")
+  assert.equal(transientFailures, 0)
+  now += 60_000
+  inventoryOffline = true
+  cache.delete("https://example.com/en/maps/low-sample-arena")
+  const staleCatRes = await request("/en/maps/low-sample-arena")
+  assert.equal(staleCatRes.status, 200, "Uncached map page must reuse stale map categories cache when /meta/categories transiently fails")
+  inventoryOffline = false
+  // Brawler detail pages must only link to eligible map pages (not low-sample noindex maps).
+  const eligibleMapSet = new Set(index.maps.map(entry => entry.path))
+  for (const sampleSlug of ["shelly", "colt", "amber"]) {
+    const brawlerHtml = await (await request(`/brawlers/${sampleSlug}`)).text()
+    const mapLinks = [...brawlerHtml.matchAll(/href="(\/maps\/[a-z0-9-]+)"/g)].map(m => m[1])
+    for (const href of mapLinks) {
+      assert(eligibleMapSet.has(href), `Brawler page /brawlers/${sampleSlug} linked to ineligible map ${href}`)
+    }
+  }
   const missingMap = await request("/maps/missing-map")
   assert.equal(missingMap.status, 404)
   assert.match(missingMap.headers.get("X-Robots-Tag"), /noindex/)

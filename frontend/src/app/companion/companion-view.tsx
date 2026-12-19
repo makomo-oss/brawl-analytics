@@ -19,7 +19,14 @@ import { conditionPath } from "@/lib/condition-pages"
 import { FaqSection } from "@/components/faq-section"
 import { getCompanionFaq } from "@/lib/faq"
 import { isDraftCategories, type DraftCategories } from "@/lib/draft-categories"
-import { formatSignedPercentagePoints, resolveTurnPicks } from "@/lib/companion-logic"
+import {
+  computeBanSuggestions,
+  computeDraftPrediction,
+  computePickSuggestions,
+  formatSignedPercentagePoints,
+  isCharInList,
+  resolveTurnPicks,
+} from "@/lib/companion-logic"
 import { useLocale } from "@/lib/locale-context"
 
 function toKatakana(str: string): string {
@@ -43,15 +50,6 @@ type DraftSnapshot = {
   bluePicks: string[]
   redPicks: string[]
 }
-
-// フェーズ進行と動的ウェイト定義
-// 敵確定数 = enemyPicks.length
-const WEIGHTS = [
-  { W_map: 0.7, W_counter: 0.0, W_syn: 0.3 }, // 敵0体
-  { W_map: 0.5, W_counter: 0.2, W_syn: 0.3 }, // 敵1体
-  { W_map: 0.3, W_counter: 0.4, W_syn: 0.3 }, // 敵2体
-  { W_map: 0.2, W_counter: 0.5, W_syn: 0.3 }, // 敵3体
-]
 
 export default function DraftCompanionPage({ initialCategories, initialQueryMode = "", initialQueryMap = "" }: { initialCategories: DraftCategories; initialQueryMode?: string; initialQueryMap?: string }) {
   const locale = useLocale()
@@ -302,6 +300,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
       currentTurnTeam = order === "first" ? firstPickTeam : (firstPickTeam === "blue" ? "red" : "blue")
     }
   }
+  const isMyTurn = currentTurnTeam === myTeam
 
   // キャラクターを選択したときの処理
   const handleSelectCharacter = (charName: string) => {
@@ -353,321 +352,62 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
   // 除外判定
   const isExcluded = (charName: string) => {
     if (phase === "ban") {
-      if (currentTurnTeam === myTeam) {
-        return allyBans.includes(charName)
-      } else {
-        return enemyBans.includes(charName)
-      }
+      return isCharInList(charName, currentTurnTeam === myTeam ? allyBans : enemyBans)
     }
     // Pickフェーズでは、BANされたキャラとPickされたキャラすべてを除外
-    return allyBans.includes(charName) || enemyBans.includes(charName) || bluePicks.includes(charName) || redPicks.includes(charName)
+    return isCharInList(charName, [...allyBans, ...enemyBans, ...bluePicks, ...redPicks])
   }
 
   // 自分のチームのピック、敵のチームのピックを取得
   const allyPicks = myTeam === "blue" ? bluePicks : redPicks
   const enemyPicks = myTeam === "blue" ? redPicks : bluePicks
 
-  // キャラクターのメタ統計を正規化キーで安全に取得
-  const getCharStats = (charId: string) => {
-    if (!metaData?.characters) return null
-    const norm = charId.toLowerCase().replace(/[\s_\-&.]/g, "")
-    if (metaData.characters[charId]) return metaData.characters[charId]
-    for (const [k, v] of Object.entries<any>(metaData.characters)) {
-      if (k.toLowerCase().replace(/[\s_\-&.]/g, "") === norm) return v
-    }
-    return null
-  }
-
-  // 2キャラ間の直接対面勝率を取得 (双方向解決)
-  const getMatchupWinRate = (myChar: string, enemyChar: string): number => {
-    const myStats = getCharStats(myChar)
-    const enemyStats = getCharStats(enemyChar)
-    const normMy = myChar.toLowerCase().replace(/[\s_\-&.]/g, "")
-    const normEnemy = enemyChar.toLowerCase().replace(/[\s_\-&.]/g, "")
-
-    if (myStats?.matchups && typeof myStats.matchups[normEnemy] === "number") {
-      return myStats.matchups[normEnemy]
-    }
-    if (enemyStats?.matchups && typeof enemyStats.matchups[normMy] === "number") {
-      return 100.0 - enemyStats.matchups[normMy]
-    }
-    if (myStats?.kamo) {
-      const k = myStats.kamo.find((item: any) => item.brawler.toLowerCase().replace(/[\s_\-&.]/g, "") === normEnemy)
-      if (k) return k.win_rate
-    }
-    if (myStats?.tenteki) {
-      const t = myStats.tenteki.find((item: any) => item.brawler.toLowerCase().replace(/[\s_\-&.]/g, "") === normEnemy)
-      if (t) return t.win_rate
-    }
-    return 50.0
-  }
-
-  // 2キャラ間の味方ペア共起シナジー（リフト値）を取得 (双方向解決)
-  const getPairSynergyLift = (myChar: string, allyChar: string): number => {
-    const myStats = getCharStats(myChar)
-    const allyStats = getCharStats(allyChar)
-    const normMy = myChar.toLowerCase().replace(/[\s_\-&.]/g, "")
-    const normAlly = allyChar.toLowerCase().replace(/[\s_\-&.]/g, "")
-
-    if (myStats?.synergies && myStats.synergies[normAlly]?.lift !== undefined) {
-      return myStats.synergies[normAlly].lift
-    }
-    if (allyStats?.synergies && allyStats.synergies[normMy]?.lift !== undefined) {
-      return allyStats.synergies[normMy].lift
-    }
-    return 0.0
-  }
-
-  // サジェスト計算ロジック (4軸統合エンジン: マップ・モード・対面・味方シナジー)
+  // サジェスト計算ロジック (4軸統合エンジン: マップ・モード・対面・味方シナジー + ブラインド耐性)
+  // 自チームターンのみ推薦リストを表示する
   const suggestions = useMemo(() => {
     if (!metaData || !metaData.characters) return []
+    if ((phase === "ban" || phase === "pick") && !isMyTurn) return []
     if (phase === "pick" && !detailsReady) return []
 
-    const chars = metaData.characters
-    const results = []
-
     if (phase === "ban") {
-      // おすすめBAN: マップ適性 (score) が高く、まだ除外されていないキャラ
-      for (const [name, stats] of Object.entries<any>(chars)) {
-        if (isExcluded(name) || stats.sample_sufficient === false) continue
-        const sMap = stats.score ?? 50.0
-        results.push({ name, score: sMap, reason: isEn ? "High Map Tier" : "マップTier高", type: "ban" })
-      }
-      results.sort((a, b) => b.score - a.score)
-      return results.slice(0, 10)
+      return computeBanSuggestions({
+        metaData,
+        excludedList: allyBans,
+        isFirstPickAllyBan: firstPickTeam === myTeam,
+        locale,
+      })
     }
 
     if (phase === "pick") {
       // 現在ピックを行うチーム (currentTurnTeam) の視点で味方・敵を解決する
       const { turnAllyPicks, turnEnemyPicks } = resolveTurnPicks(currentTurnTeam, bluePicks, redPicks)
-      const allyCount = turnAllyPicks.length
-      const enemyCount = turnEnemyPicks.length
-
-      // 盤面に応じた動的4軸ウェイトの決定 (合計は常に1.0)
-      let W_map = 0.55
-      let W_mode = 0.45
-      let W_counter = 0.00
-      let W_syn = 0.00
-
-      if (enemyCount === 0 && allyCount === 1) {
-        W_map = 0.40; W_mode = 0.25; W_counter = 0.00; W_syn = 0.35
-      } else if (enemyCount === 0 && allyCount === 2) {
-        W_map = 0.35; W_mode = 0.20; W_counter = 0.00; W_syn = 0.45
-      } else if (enemyCount === 1 && allyCount === 0) {
-        W_map = 0.35; W_mode = 0.20; W_counter = 0.45; W_syn = 0.00
-      } else if (enemyCount === 1 && allyCount >= 1) {
-        W_map = 0.30; W_mode = 0.20; W_counter = 0.30; W_syn = 0.20
-      } else if (enemyCount === 2 && allyCount === 0) {
-        W_map = 0.25; W_mode = 0.15; W_counter = 0.60; W_syn = 0.00
-      } else if (enemyCount === 2 && allyCount >= 1) {
-        W_map = 0.20; W_mode = 0.15; W_counter = 0.40; W_syn = 0.25
-      } else if (enemyCount === 3 && allyCount >= 1) {
-        W_map = 0.15; W_mode = 0.10; W_counter = 0.45; W_syn = 0.30
-      }
-
-      for (const [name, stats] of Object.entries<any>(chars)) {
-        if (isExcluded(name) || stats.sample_sufficient === false) continue
-
-        // 1. S_map (マップ適性: 50点基準)
-        const S_map = stats.score ?? 50.0
-
-        // 2. S_mode (モード適性: 50点基準)
-        const S_mode = stats.mode_score ?? stats.score ?? 50.0
-
-        // 3. S_counter (対面カウンター相性: 50点基準)
-        let S_counter = 50.0
-        let bestCounterName = ""
-        let bestCounterWr = 50.0
-
-        if (enemyCount > 0) {
-          let totalCounterDiff = 0
-          for (const enemy of turnEnemyPicks) {
-            const wr = getMatchupWinRate(name, enemy)
-            const diff = wr - 50.0
-            totalCounterDiff += diff
-            if (wr > bestCounterWr) {
-              bestCounterWr = wr
-              bestCounterName = enemy
-            }
-          }
-          S_counter = 50.0 + (totalCounterDiff / enemyCount) * 1.5
-        }
-
-        // 4. S_syn (味方ペア共起シナジー: 50点基準)
-        let S_syn = 50.0
-        let bestSynergyAlly = ""
-        let bestSynergyLift = 0.0
-
-        if (allyCount > 0) {
-          let totalLift = 0
-          for (const ally of turnAllyPicks) {
-            const lift = getPairSynergyLift(name, ally)
-            totalLift += lift
-            if (lift > bestSynergyLift) {
-              bestSynergyLift = lift
-              bestSynergyAlly = ally
-            }
-          }
-          S_syn = 50.0 + (totalLift / allyCount) * 1.5
-        }
-
-        // 4軸スコアの合成
-        const finalScore = (W_map * S_map) + (W_mode * S_mode) + (W_counter * S_counter) + (W_syn * S_syn)
-
-        // スマート推薦理由バッジの動的生成（説得力特化・多重タグ）
-        const badges: Array<{ label: string; type: "counter" | "synergy" | "map" | "mode" | "general" }> = []
-
-        // 1. カウンターバッジ (敵への有利性)
-        if (bestCounterName) {
-          const enemyInfo = getBrawlerInfo(bestCounterName, locale)
-          if (bestCounterWr >= 64.0) {
-            badges.push({
-              label: isEn
-                ? `🔥 Hard Counter to ${enemyInfo.name} (${bestCounterWr.toFixed(0)}%)`
-                : `🔥 ${enemyInfo.nameJa}を完封 (${bestCounterWr.toFixed(0)}%)`,
-              type: "counter",
-            })
-          } else if (bestCounterWr >= 56.0) {
-            badges.push({
-              label: isEn
-                ? `⚔️ Counters ${enemyInfo.name} (${bestCounterWr.toFixed(0)}%)`
-                : `⚔️ ${enemyInfo.nameJa}に有利 (${bestCounterWr.toFixed(0)}%)`,
-              type: "counter",
-            })
-          }
-        }
-
-        // 2. シナジーバッジ (味方との相乗効果)
-        if (bestSynergyAlly) {
-          const allyInfo = getBrawlerInfo(bestSynergyAlly, locale)
-          if (bestSynergyLift >= 5.0) {
-            badges.push({
-              label: isEn
-                ? `⚡ Elite Synergy w/ ${allyInfo.name} (+${bestSynergyLift.toFixed(1)}%)`
-                : `⚡ ${allyInfo.nameJa}と黄金連携 (+${bestSynergyLift.toFixed(1)}%)`,
-              type: "synergy",
-            })
-          } else if (bestSynergyLift >= 2.5) {
-            badges.push({
-              label: isEn
-                ? `🤝 Strong Synergy w/ ${allyInfo.name} (+${bestSynergyLift.toFixed(1)}%)`
-                : `🤝 ${allyInfo.nameJa}と好相性 (+${bestSynergyLift.toFixed(1)}%)`,
-              type: "synergy",
-            })
-          }
-        }
-
-        // 3. マップ & モード適性バッジ
-        if (S_map >= 62.0) {
-          badges.push({ label: isEn ? "👑 Map S+ Tier" : "👑 マップS+ Tier", type: "map" })
-        } else if (S_map >= 58.0) {
-          badges.push({ label: isEn ? "🗺️ Top Map Pick" : "🗺️ マップ高適性", type: "map" })
-        }
-
-        if (S_mode >= 60.0 && S_mode > S_map) {
-          badges.push({
-            label: isEn ? `🎯 ${translateMode(selectedMode, "en")} Specialist` : `🎯 ${translateMode(selectedMode)}特化`,
-            type: "mode",
-          })
-        }
-
-        // デフォルトフォールバック
-        if (badges.length === 0) {
-          badges.push({ label: isEn ? "Safe Pick" : "安定ピック", type: "general" })
-        }
-
-        results.push({
-          name,
-          score: finalScore,
-          badges,
-          type: "pick",
-          baseScore: S_map,
-          modeScore: S_mode,
-          counterScore: S_counter,
-          synScore: S_syn,
-          bestCounterWr,
-          bestSynergyLift
-        })
-      }
-
-      results.sort((a, b) => b.score - a.score)
-      return results.slice(0, 10)
+      return computePickSuggestions({
+        metaData,
+        turnAllyPicks,
+        turnEnemyPicks,
+        excludedList: [...allyBans, ...enemyBans, ...bluePicks, ...redPicks],
+        selectedMode,
+        locale,
+        getBrawlerName: (id, loc) => getBrawlerInfo(id, loc).name,
+        translateMode,
+      })
     }
 
     return []
-  }, [phase, allyBans, enemyBans, bluePicks, redPicks, metaData, currentTurnTeam, selectedMode, detailsReady, locale, isEn])
+  }, [phase, allyBans, enemyBans, bluePicks, redPicks, metaData, currentTurnTeam, isMyTurn, myTeam, firstPickTeam, selectedMode, detailsReady, locale])
 
   // 4軸統合による高精度勝率予測計算 (詳細メトリクス付き)
   const predictionStats = useMemo(() => {
-    const defaultStats = {
-      winRate: 50,
-      allyEnvAvg: 50.0,
-      enemyEnvAvg: 50.0,
-      matchupAdvantage: 0.0,
-      allySynergyTotal: 0.0
-    }
-    if (phase !== "done" || !metaData || !metaData.characters) return defaultStats
-
-    let allyEnvTotal = 0
-    let enemyEnvTotal = 0
-
-    allyPicks.forEach(c => {
-      const stats = getCharStats(c)
-      allyEnvTotal += (stats?.score ?? 50.0)
-    })
-    enemyPicks.forEach(c => {
-      const stats = getCharStats(c)
-      enemyEnvTotal += (stats?.score ?? 50.0)
-    })
-
-    const allyEnvAvg = allyEnvTotal / (allyPicks.length || 1)
-    const enemyEnvAvg = enemyEnvTotal / (enemyPicks.length || 1)
-
-    // 対面マトリクス (味方3 vs 敵3 = 9対面) の総合アドバンテージ
-    let matchupAdvantage = 0
-    allyPicks.forEach(a => {
-      enemyPicks.forEach(e => {
-        const wr = getMatchupWinRate(a, e)
-        matchupAdvantage += (wr - 50.0)
-      })
-    })
-    matchupAdvantage = matchupAdvantage / 9.0 // 1対面あたりの平均勝率乖離
-
-    // 味方シナジー総和 vs 敵シナジー総和
-    let allySynergyTotal = 0
-    if (allyPicks.length >= 2) {
-      allySynergyTotal += getPairSynergyLift(allyPicks[0], allyPicks[1])
-      if (allyPicks.length >= 3) {
-        allySynergyTotal += getPairSynergyLift(allyPicks[0], allyPicks[2])
-        allySynergyTotal += getPairSynergyLift(allyPicks[1], allyPicks[2])
+    if (phase !== "done" || !metaData || !metaData.characters) {
+      return {
+        winRate: 50,
+        allyEnvAvg: 50.0,
+        enemyEnvAvg: 50.0,
+        matchupAdvantage: 0.0,
+        allySynergyAvg: 0.0,
       }
     }
-
-    let enemySynergyTotal = 0
-    if (enemyPicks.length >= 2) {
-      enemySynergyTotal += getPairSynergyLift(enemyPicks[0], enemyPicks[1])
-      if (enemyPicks.length >= 3) {
-        enemySynergyTotal += getPairSynergyLift(enemyPicks[0], enemyPicks[2])
-        enemySynergyTotal += getPairSynergyLift(enemyPicks[1], enemyPicks[2])
-      }
-    }
-
-    // 環境適性の差分 (40%) + 対面相性アドバンテージ (40%) + チームシナジー差分 (20%)
-    const envDiff = allyEnvTotal - enemyEnvTotal
-    const synDiff = allySynergyTotal - enemySynergyTotal
-    const totalAdvantage = (envDiff * 0.40) + (matchupAdvantage * 1.5 * 0.40) + (synDiff * 1.2 * 0.20)
-
-    // シグモイド関数で勝率に変換
-    const p = 1 / (1 + Math.exp(-0.15 * totalAdvantage))
-    const winRate = Math.min(Math.max(Math.round(p * 100), 5), 95)
-
-    return {
-      winRate,
-      allyEnvAvg,
-      enemyEnvAvg,
-      matchupAdvantage,
-      allySynergyTotal
-    }
+    return computeDraftPrediction({ metaData, allyPicks, enemyPicks })
   }, [phase, allyPicks, enemyPicks, metaData])
 
   // ================= UI Components =================
@@ -1127,8 +867,8 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                   </div>
                   <div className="space-y-1">
                     <div className="text-[10px] text-muted-foreground font-medium">{isEn ? "Team Synergy" : "味方シナジー"}</div>
-                    <div className={`text-xs font-bold tabular-nums ${predictionStats.allySynergyTotal >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                      {predictionStats.allySynergyTotal >= 0 ? `+${predictionStats.allySynergyTotal.toFixed(1)}%` : `${predictionStats.allySynergyTotal.toFixed(1)}%`}
+                    <div className={`text-xs font-bold tabular-nums ${predictionStats.allySynergyAvg > -0.05 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                      {formatSignedPercentagePoints(predictionStats.allySynergyAvg)}
                     </div>
                   </div>
                 </div>
@@ -1153,16 +893,20 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
               <CardTitle className="flex items-center gap-2">
                 <Target className="w-5 h-5 text-primary" />
                 {phase === "ban"
-                  ? (isEn ? "Recommended Bans" : "おすすめ BAN")
-                  : phase === "pick" && currentTurnTeam !== myTeam
-                    ? (isEn ? "Likely Enemy Picks" : "相手の有力 Pick 候補")
+                  ? !isMyTurn
+                    ? (isEn ? "Enter Enemy Bans" : "相手 BAN の入力")
+                    : (isEn ? "Recommended Bans" : "おすすめ BAN")
+                  : phase === "pick" && !isMyTurn
+                    ? (isEn ? "Enter Enemy Pick" : "相手 Pick の入力")
                     : (isEn ? "Recommended Picks" : "おすすめ Pick")}
               </CardTitle>
               <CardDescription>
                 {phase === "ban"
-                  ? (isEn ? "Biggest threats on the current map" : "現在のマップで脅威となるキャラクター")
-                  : phase === "pick" && currentTurnTeam !== myTeam
-                    ? (isEn ? "Strongest options for the enemy team (click to lock their pick)" : "相手チームの視点で有力な候補（クリックで相手ピックに登録）")
+                  ? !isMyTurn
+                    ? (isEn ? "Lock in the enemy team's revealed bans" : "公開された相手チームのBANを登録してください")
+                    : (isEn ? "Biggest threats on the current map" : "現在のマップで脅威となるキャラクター")
+                  : phase === "pick" && !isMyTurn
+                    ? (isEn ? "Lock in the Brawler chosen by the enemy team" : "相手チームが選んだキャラを登録してください")
                     : (isEn ? "Scored by map fit, counters, and ally synergy for your team" : "自チーム視点のマップ適性・カウンター・味方シナジーから算出")}
               </CardDescription>
             </CardHeader>
@@ -1179,6 +923,18 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                     <Button variant="outline" size="sm" className="mt-3" onClick={() => retryDraftDetails()}>{isEn ? "Retry" : "再試行"}</Button>
                   </> : (isEn ? "Loading data..." : "データ読み込み中...")}
                 </div>
+              ) : !isMyTurn ? (
+                <div className="p-6 sm:p-8 text-center text-sm text-muted-foreground space-y-2">
+                  <p>
+                    {phase === "ban"
+                      ? (isEn
+                        ? "Select the 3 Brawlers banned by the enemy team in \"Select Brawler\" below. The Pick phase begins once all 3 are locked."
+                        : "相手チームがBANしたキャラクターを、下の「キャラクター選択」から3体登録してください。登録が終わるとPickフェーズに進みます。")
+                      : (isEn
+                        ? "Select the Brawler picked by the enemy team in \"Select Brawler\" below. Recommended picks will appear on your team's turn."
+                        : "相手チームが選んだキャラクターを、下の「キャラクター選択」から登録してください。自チームのターンになるとおすすめPickが表示されます。")}
+                  </p>
+                </div>
               ) : (
                 <ScrollArea className="h-[340px] lg:h-[600px] px-3 sm:px-4">
                   <div className="space-y-2.5 sm:space-y-3 pb-4">
@@ -1189,7 +945,7 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                           : "この条件で推薦できる十分なデータがありません。キャラクターは手動で選択できます。"}
                       </p>
                     )}
-                    {suggestions.map((sug: any, index: number) => {
+                    {suggestions.map((sug, index) => {
                       const info = getBrawlerInfo(sug.name, locale)
                       const excluded = isExcluded(sug.name)
                       return (
@@ -1218,8 +974,8 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
 
                             {/* スマート推薦タグ群 */}
                             <div className="flex flex-wrap items-center gap-1.5">
-                              {sug.badges ? (
-                                sug.badges.map((b: any, bIdx: number) => {
+                              {sug.type === "pick" ? (
+                                sug.badges.map((b, bIdx) => {
                                   let badgeStyle = "bg-secondary text-secondary-foreground border-border"
                                   if (b.type === "counter") badgeStyle = "bg-red-500/15 text-red-400 border-red-500/30"
                                   else if (b.type === "synergy") badgeStyle = "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
@@ -1236,7 +992,14 @@ export default function DraftCompanionPage({ initialCategories, initialQueryMode
                                   )
                                 })
                               ) : (
-                                <span className="text-xs text-primary font-medium truncate">{sug.reason}</span>
+                                <>
+                                  <span className="text-xs text-primary font-medium truncate">{sug.reason}</span>
+                                  {sug.firstPickCandidate && (
+                                    <span className="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded font-medium border bg-amber-500/15 text-amber-400 border-amber-500/30">
+                                      {isEn ? "⭐ First-Pick Target (Consider Leaving Open)" : "⭐ 先攻1st Pick候補（残す選択肢あり）"}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>

@@ -647,11 +647,10 @@ def get_tier_list(
                 if pair["kind"] == "counter":
                     matchups[enemy] = round(rate * 100, 1)
                 else:
-                    ally_stats = next((v for k, v in char_stats.items() if _normalize_id(k) == enemy), None)
-                    if ally_stats:
-                        ally_wn = ally_stats["nm_weighted_matches"] or ally_stats["weighted_matches"]
-                        ally_ww = ally_stats["nm_weighted_wins"] if ally_stats["nm_weighted_matches"] else ally_stats["weighted_wins"]
-                        ally_rate = posterior_rate(ally_ww, ally_wn, baseline)
+                    ally_cid = next((k for k in char_stats if _normalize_id(k) == enemy), None)
+                    ally_std = standardized_by_char.get(ally_cid) if ally_cid is not None else None
+                    if ally_std is not None:
+                        ally_rate = ally_std["expected_rate"] + ally_std["lift"]
                     else:
                         ally_rate = baseline
                     expected = (adjusted + ally_rate) / 2

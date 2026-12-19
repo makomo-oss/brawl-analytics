@@ -1,4 +1,5 @@
 import { fetchPublicStats, getCachedPublicStats } from "./public-stats-cache"
+import { buildTierLookup, normalizeBrawlerId, type DraftCharStats, type DraftMetaData } from "./companion-logic"
 import type { Locale } from "./i18n"
 
 export function draftDataUrls(api: string, mode: string, map: string) {
@@ -12,10 +13,35 @@ export function draftDataUrls(api: string, mode: string, map: string) {
 
 type DraftUrls = ReturnType<typeof draftDataUrls>
 
-function withModeScores(data: any, modeData: any) {
+function withModeScores(data: DraftMetaData, modeData: DraftMetaData | null | undefined): DraftMetaData {
   // Both cache reads and fetches return isolated copies.
-  for (const [name, stats] of Object.entries<any>(data.characters ?? {})) {
-    stats.mode_score = modeData.characters?.[name]?.score ?? 50
+  const mapTierByNorm = buildTierLookup(data?.tiers)
+  const modeTierByNorm = buildTierLookup(modeData?.tiers)
+  const modeChars = modeData?.characters && typeof modeData.characters === "object" ? modeData.characters : {}
+  const modeByNorm = new Map<string, DraftCharStats | null | undefined>()
+  for (const [key, entry] of Object.entries(modeChars)) {
+    const norm = normalizeBrawlerId(key)
+    if (norm && !modeByNorm.has(norm)) modeByNorm.set(norm, entry)
+  }
+
+  for (const [name, stats] of Object.entries(data?.characters ?? {})) {
+    if (!stats || typeof stats !== "object") continue
+    const normName = normalizeBrawlerId(name)
+    stats.map_tier = mapTierByNorm.get(normName) ?? null
+    const modeEntry = Object.hasOwn(modeChars, name) ? modeChars[name] : modeByNorm.get(normName)
+    if (
+      modeEntry &&
+      typeof modeEntry === "object" &&
+      modeEntry.sample_sufficient !== false &&
+      typeof modeEntry.score === "number" &&
+      Number.isFinite(modeEntry.score)
+    ) {
+      stats.mode_score = modeEntry.score
+      stats.mode_tier = modeTierByNorm.get(normName) ?? null
+    } else {
+      stats.mode_score = undefined
+      stats.mode_tier = null
+    }
   }
   return data
 }

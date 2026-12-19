@@ -558,3 +558,69 @@ def test_profile_sync_keeps_rank_and_inventory():
     assert profile_record('ABC', {'tag': '#ABC', 'name': 'Empty', 'brawlers': None})['unlocked_characters']['brawlers'] == []
     with pytest.raises(ValueError):
         profile_record('ABC', {'tag':'#DEF','name':'Wrong'})
+
+
+def test_synergy_lift_is_strictly_symmetric_under_stratified_gachi(monkeypatch):
+    rows = []
+    # Background cohort creating distinct bracket baselines (Mythic low, Legendary mid, Masters high).
+    for i in range(6):
+        rows.append(dict(character_id=f'avg{i}', map_id='map', mode='brawlBall', match_type='gachi_mythic',
+                         total_matches=600, total_wins=240, non_mirror_matches=600, non_mirror_wins=240,
+                         weighted_matches=600.0, weighted_wins=240.0,
+                         non_mirror_weighted_matches=600.0, non_mirror_weighted_wins=240.0))
+        rows.append(dict(character_id=f'avg{i}', map_id='map', mode='brawlBall', match_type='gachi_legendary',
+                         total_matches=300, total_wins=156, non_mirror_matches=300, non_mirror_wins=156,
+                         weighted_matches=300.0, weighted_wins=156.0,
+                         non_mirror_weighted_matches=300.0, non_mirror_weighted_wins=156.0))
+        rows.append(dict(character_id=f'avg{i}', map_id='map', mode='brawlBall', match_type='gachi_masters',
+                         total_matches=100, total_wins=68, non_mirror_matches=100, non_mirror_wins=68,
+                         weighted_matches=100.0, weighted_wins=68.0,
+                         non_mirror_weighted_matches=100.0, non_mirror_weighted_wins=68.0))
+    # alpha: heavy Mythic volume (low baseline) with strong Masters win rate.
+    rows.extend([
+        dict(character_id='alpha', map_id='map', mode='brawlBall', match_type='gachi_mythic',
+             total_matches=800, total_wins=320, non_mirror_matches=800, non_mirror_wins=320,
+             weighted_matches=800.0, weighted_wins=320.0,
+             non_mirror_weighted_matches=800.0, non_mirror_weighted_wins=320.0),
+        dict(character_id='alpha', map_id='map', mode='brawlBall', match_type='gachi_legendary',
+             total_matches=100, total_wins=58, non_mirror_matches=100, non_mirror_wins=58,
+             weighted_matches=100.0, weighted_wins=58.0,
+             non_mirror_weighted_matches=100.0, non_mirror_weighted_wins=58.0),
+        dict(character_id='alpha', map_id='map', mode='brawlBall', match_type='gachi_masters',
+             total_matches=120, total_wins=96, non_mirror_matches=120, non_mirror_wins=96,
+             weighted_matches=120.0, weighted_wins=96.0,
+             non_mirror_weighted_matches=120.0, non_mirror_weighted_wins=96.0),
+    ])
+    # beta: skewed toward Legendary/Masters with weak Mythic performance.
+    rows.extend([
+        dict(character_id='beta', map_id='map', mode='brawlBall', match_type='gachi_mythic',
+             total_matches=50, total_wins=15, non_mirror_matches=50, non_mirror_wins=15,
+             weighted_matches=50.0, weighted_wins=15.0,
+             non_mirror_weighted_matches=50.0, non_mirror_weighted_wins=15.0),
+        dict(character_id='beta', map_id='map', mode='brawlBall', match_type='gachi_legendary',
+             total_matches=250, total_wins=140, non_mirror_matches=250, non_mirror_wins=140,
+             weighted_matches=250.0, weighted_wins=140.0,
+             non_mirror_weighted_matches=250.0, non_mirror_weighted_wins=140.0),
+        dict(character_id='beta', map_id='map', mode='brawlBall', match_type='gachi_masters',
+             total_matches=300, total_wins=180, non_mirror_matches=300, non_mirror_wins=180,
+             weighted_matches=300.0, weighted_wins=180.0,
+             non_mirror_weighted_matches=300.0, non_mirror_weighted_wins=180.0),
+    ])
+
+    shared_pair = dict(kind='synergy', match_count=40, weighted_matches=30.0, weighted_wins=21.0)
+    monkeypatch.setattr(meta, 'get_db', lambda: None)
+    monkeypatch.setattr(meta, '_get_cached_macro_data', lambda db: rows)
+    monkeypatch.setattr(meta, '_contextual_pairs', lambda *args: {
+        'alpha': [{**shared_pair, 'char_b': 'beta'}],
+        'beta': [{**shared_pair, 'char_b': 'alpha'}],
+    })
+
+    result = meta.get_tier_list(type='gachi', rank_tier='all', include_details=True)
+    assert result['metrics']['rank_stratified'] is True
+    alpha = result['characters']['alpha']
+    beta = result['characters']['beta']
+    # Confirm stratification actually diverges from raw win rate on alpha.
+    assert alpha['adjusted_win_rate'] != alpha['win_rate']
+    assert alpha['synergies']['beta']['lift'] == beta['synergies']['alpha']['lift']
+    assert alpha['synergies']['beta']['win_rate'] == beta['synergies']['alpha']['win_rate']
+    assert alpha['synergies']['beta'] == beta['synergies']['alpha']
